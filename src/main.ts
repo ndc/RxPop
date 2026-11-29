@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { generateIsland } from './sim/heightmap';
+import { World } from './sim/world';
+import { FixedStepLoop } from './sim/gameLoop';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
@@ -25,7 +27,9 @@ sun.position.set(MAP_SIZE * 0.4, MAP_SIZE, MAP_SIZE * 0.25);
 scene.add(sun);
 
 // --- World ---------------------------------------------------------------
-const heightmap = generateIsland(MAP_SIZE, SEED);
+const world = new World(generateIsland(MAP_SIZE, SEED), SEED);
+const heightmap = world.heightmap;
+const simLoop = new FixedStepLoop(() => world.step());
 const terrain = new TerrainMesh(heightmap);
 scene.add(terrain.mesh);
 scene.add(createWater(MAP_SIZE, SEABED_COLOUR));
@@ -112,9 +116,10 @@ resize();
 
 let lastFrame = performance.now();
 renderer.setAnimationLoop((now) => {
-    const dt = Math.min((now - lastFrame) / 1000, 0.1); // cap so a stalled tab doesn't jump
+    const elapsed = (now - lastFrame) / 1000;
     lastFrame = now;
-    keyboardCamera.update(dt);
+    simLoop.advance(elapsed); // has its own cap on catch-up ticks
+    keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();
     renderer.render(scene, camera);
 });
