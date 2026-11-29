@@ -94,3 +94,10 @@ export function loadKeyMap(): Map<string, Action> {
     }
     return buildKeyMap(parseOverrides(stored));
 }
+
+/** Whether a key event belongs to a text field (e.g. the script editor), so game keys should ignore it. */
+export function isTyping(e: KeyboardEvent): boolean {
+    const target = e.target as HTMLElement | null;
+    if (!target || typeof target.tagName !== 'string') return false;
+    return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+}

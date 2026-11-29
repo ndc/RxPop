@@ -49,6 +49,41 @@
       .alert-good { border-color: #ffd76a; }
       .alert-info { border-color: #8fb8ff; }
 
+      .script-panel {
+        position: fixed; left: 12px; top: 152px; width: 400px; max-width: calc(100vw - 24px);
+        display: flex; flex-direction: column; gap: 6px; font: 13px/1.4 system-ui, sans-serif; color: #eef3f8;
+      }
+      .sp-toggle {
+        align-self: flex-start; padding: 6px 12px; border: 0; border-radius: 6px; cursor: pointer;
+        background: rgba(12, 22, 34, 0.82); color: #eef3f8; font: 600 12px system-ui, sans-serif;
+      }
+      .sp-toggle:hover { background: rgba(28, 42, 60, 0.92); }
+      .script-panel.collapsed .sp-body { display: none; }
+      .sp-body {
+        display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px;
+        background: rgba(12, 22, 34, 0.9); height: min(560px, calc(100vh - 170px));
+      }
+      .sp-head { display: flex; justify-content: space-between; align-items: center; }
+      .sp-state { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: #3a4656; }
+      .sp-state[data-state="running"] { background: #2f7d4a; }
+      .sp-state[data-state="failed"] { background: #9a3a32; }
+      .sp-editor {
+        flex: 1; min-height: 60px; resize: none; padding: 8px; border: 1px solid #2c3a4c; border-radius: 6px;
+        white-space: pre; overflow: auto;
+        background: #0b121b; color: #dbe6f2; font: 12px/1.45 ui-monospace, Consolas, monospace; tab-size: 4;
+      }
+      .sp-actions { display: flex; gap: 6px; }
+      .sp-actions button {
+        padding: 6px 14px; border: 0; border-radius: 6px; cursor: pointer;
+        background: #3b6fd8; color: white; font: 600 12px system-ui, sans-serif;
+      }
+      .sp-actions button:disabled { opacity: 0.4; cursor: default; }
+      .sp-actions .sp-quiet { margin-left: auto; background: rgba(255, 255, 255, 0.1); }
+      .sp-log {
+        flex: 0 0 auto; height: 96px; max-height: 25%; margin: 0; padding: 6px 8px; overflow: auto; border-radius: 6px;
+        background: #0b121b; color: #a9bbcd; font: 11px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap;
+      }
+
       .power-bar {
         position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
         display: flex; gap: 6px; padding: 6px; border-radius: 10px;
