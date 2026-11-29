@@ -22,6 +22,8 @@ export class Heightmap {
     readonly corners: number;
     readonly maxHeight: number;
     private readonly heights: Uint8Array;
+    /** Goes up by one on every change, so views can tell when to redraw. */
+    private changes = 0;
 
     constructor(size: number, maxHeight = DEFAULT_MAX_HEIGHT) {
         if (!Number.isInteger(size) || size < 1) {
@@ -100,7 +102,13 @@ export class Heightmap {
         return queue.length / 2;
     }
 
+    /** A number that changes whenever any corner height changes. */
+    get version(): number {
+        return this.changes;
+    }
+
     private set(x: number, y: number, h: number): void {
+        this.changes++;
         this.heights[y * this.corners + x] = h;
     }
 

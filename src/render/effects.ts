@@ -3,6 +3,7 @@ import type { GameEvent, World } from '../sim/world';
 import { surfaceHeight } from '../sim/surface';
 import { HEIGHT_SCALE } from './terrainMesh';
 import { tribeColour } from './paint';
+import { PLAYER, type TribeId } from '../sim/tribe';
 
 /** Never keep more than this many effects alive; the oldest go first. */
 const MAX_EFFECTS = 80;
@@ -20,13 +21,17 @@ interface Effect {
  * Short-lived visual effects for things that happen in the simulation:
  * a puff where walkers fight, an expanding ring in the winner's colour when a
  * building is captured, and smaller puffs when an attack is beaten off or a
- * building is left empty.
+ * building is left empty. Other gods' work is made visible too: a pulse in
+ * their colour on every corner they reshape, and a wide ring where they cast
+ * a power. (The viewer's own edits get no pulse; they can see them happen.)
  */
 export class EffectsView {
     readonly object = new THREE.Group();
     private readonly effects: Effect[] = [];
     private readonly puff = new THREE.IcosahedronGeometry(1, 1);
     private readonly ring = new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2);
+
+    constructor(private readonly viewer: TribeId = PLAYER) {}
 
     /** Turn the events of the tick that just ran into effects. */
     addEvents(world: World): void {
@@ -56,6 +61,16 @@ export class EffectsView {
         switch (e.kind) {
             case 'fight':
                 this.spawn(world, e.x, e.y, this.puff, 0xfff1b8, 0.12, 0.45, 0.45, 0.9, 0.35);
+                break;
+            case 'terraform':
+                if (e.tribe === this.viewer) break;
+                // Corner coordinates: the corner sits exactly at (x, y).
+                this.spawn(world, e.x, e.y, this.ring, tribeColour(e.tribe), 0.3, 1.6, 0.8, 0.9, 0.05);
+                this.spawn(world, e.x, e.y, this.puff, tribeColour(e.tribe), 0.12, 0.35, 0.6, 0.9, 0.25);
+                break;
+            case 'power':
+                if (e.tribe === this.viewer) break;
+                this.spawn(world, e.tx + 0.5, e.ty + 0.5, this.ring, tribeColour(e.tribe), 0.5, 4, 1.4, 0.9, 0.1);
                 break;
             case 'raid': {
                 const x = e.tx + 0.5;
