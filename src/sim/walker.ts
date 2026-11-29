@@ -1,5 +1,6 @@
 import type { Heightmap } from './heightmap';
 import { PLAYER, type TribeId } from './tribe';
+import type { WalkerSnapshot } from './snapshot';
 
 /** Tiles per tick. At 10 ticks/s that is one tile per second. */
 export const WALK_SPEED = 0.1;
@@ -74,6 +75,34 @@ export class Walker {
         this.y = this.prevY = ty + 0.5;
         this.targetTx = tx;
         this.targetTy = ty;
+    }
+
+    /** Everything about this walker as plain data (for saving). */
+    toSnapshot(): WalkerSnapshot {
+        return {
+            id: this.id, tribe: this.tribe, strength: this.strength,
+            x: this.x, y: this.y, prevX: this.prevX, prevY: this.prevY,
+            targetTx: this.targetTx, targetTy: this.targetTy,
+            headingX: this.headingX, headingY: this.headingY, waitTicks: this.waitTicks,
+            settleDelay: this.settleDelay, homelessTicks: this.homelessTicks,
+            goal: this.goal ? { ...this.goal } : null,
+        };
+    }
+
+    /** A walker exactly as it was when `toSnapshot` was taken. */
+    static fromSnapshot(s: WalkerSnapshot): Walker {
+        const w = new Walker(s.id, s.targetTx, s.targetTy, s.strength, s.tribe);
+        w.x = s.x;
+        w.y = s.y;
+        w.prevX = s.prevX;
+        w.prevY = s.prevY;
+        w.headingX = s.headingX;
+        w.headingY = s.headingY;
+        w.waitTicks = s.waitTicks;
+        w.settleDelay = s.settleDelay;
+        w.homelessTicks = s.homelessTicks;
+        w.goal = s.goal ? { ...s.goal } : null;
+        return w;
     }
 
     /** The tile the walker is currently standing on. */

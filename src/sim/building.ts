@@ -1,5 +1,6 @@
 import { BuildingLevel } from './flatness';
 import { PLAYER, type TribeId } from './tribe';
+import type { BuildingSnapshot } from './snapshot';
 
 /**
  * How far (in tiles) a building's claim reaches from its own tile. Claimed
@@ -52,6 +53,21 @@ export class Building {
         /** Owning tribe. Changes when the building is captured. */
         public tribe: TribeId = PLAYER,
     ) {}
+
+    /** Everything about this building as plain data (for saving). */
+    toSnapshot(): BuildingSnapshot {
+        return {
+            id: this.id, tribe: this.tribe, tx: this.tx, ty: this.ty,
+            level: this.level, population: this.population, growthTimer: this.growthTimer,
+        };
+    }
+
+    /** A building exactly as it was when `toSnapshot` was taken. */
+    static fromSnapshot(s: BuildingSnapshot): Building {
+        const b = new Building(s.id, s.tx, s.ty, s.level, s.population, s.tribe);
+        b.growthTimer = s.growthTimer;
+        return b;
+    }
 
     get capacity(): number {
         return capacity(this.level);

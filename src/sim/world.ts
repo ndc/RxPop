@@ -1,4 +1,5 @@
-import { Heightmap, mulberry32 } from './heightmap';
+import { Heightmap, SeededRandom } from './heightmap';
+import type { WorldSnapshot } from './snapshot';
 import { Walker, isLandTile } from './walker';
 import { Building, claimRadius } from './building';
 import { BuildingLevel, buildingLevel } from './flatness';
@@ -59,6 +60,7 @@ export class World {
     private dispatchedUpTo = 0;
     /** Seeded random source for everything in the simulation. Never use Math.random in sim code. */
     readonly random: () => number;
+    private readonly rng: SeededRandom;
     private nextWalkerId = 1;
     private nextBuildingId = 1;
     /** Id of the building claiming each tile, 0 for none. Indexed ty * size + tx. */
@@ -70,8 +72,53 @@ export class World {
     constructor(heightmap: Heightmap, seed: number, controllers: Controller[] = [{ kind: 'human' }]) {
         this.heightmap = heightmap;
         this.tribes = controllers.map((c, id) => new TribeState(id, c));
-        this.random = mulberry32(seed);
+        this.rng = new SeededRandom(seed);
+        this.random = () => this.rng.next();
         this.claims = new Int32Array(heightmap.size * heightmap.size);
+    }
+
+    /** Everything in the world as plain data, safe to save as JSON. Take it between ticks. */
+    snapshot(): WorldSnapshot {
+        const map = this.heightmap;
+        const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+        return {
+            size: map.size,
+            maxHeight: map.maxHeight,
+            heights: map.toArray(),
+            tick: this.tick,
+            random: this.rng.state,
+            nextWalkerId: this.nextWalkerId,
+            nextBuildingId: this.nextBuildingId,
+            tribes: this.tribes.map((t) => ({ controller: copy(t.controller), mana: t.mana, beacon: t.beacon ? { ...t.beacon } : null })),
+            walkers: this.walkers.map((w) => w.toSnapshot()),
+            buildings: this.buildings.map((b) => b.toSnapshot()),
+            swamps: [...this.swamps].map(([i, corners]) => [i, [...corners]]),
+            pendingGodEvents: copy([...this.godBacklog, ...this.events.slice(this.dispatchedUpTo)]),
+        };
+    }
+
+    /** A world that carries on exactly where `snapshot()` was taken (scripts must be started again). */
+    static fromSnapshot(s: WorldSnapshot): World {
+        const world = new World(
+            Heightmap.fromArray(s.size, s.maxHeight, s.heights), 0, s.tribes.map((t) => t.controller),
+        );
+        world.tick = s.tick;
+        world.rng.state = s.random;
+        world.nextWalkerId = s.nextWalkerId;
+        world.nextBuildingId = s.nextBuildingId;
+        s.tribes.forEach((t, i) => {
+            world.tribes[i].mana = t.mana;
+            world.tribes[i].beacon = t.beacon ? { ...t.beacon } : null;
+        });
+        for (const w of s.walkers) world.walkers.push(Walker.fromSnapshot(w));
+        for (const b of s.buildings) {
+            const building = Building.fromSnapshot(b);
+            world.buildings.push(building);
+            world.setClaim(building, building.id);
+        }
+        for (const [i, corners] of s.swamps) world.swamps.set(i, [...corners]);
+        world.godBacklog.push(...s.pendingGodEvents);
+        return world;
     }
 
     /**
