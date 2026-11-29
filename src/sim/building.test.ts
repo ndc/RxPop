@@ -72,8 +72,10 @@ describe('settling', () => {
         world.step();
         expect(world.buildings[0].level).toBe(BuildingLevel.Manor);
 
-        // At (6,5) the land allows a castle, but its 5×5 claim (4..8) would overlap
-        // the manor, so it settles for a manor too (claim 5..7).
+        // At (6,5) the land allows a castle, but a new building needs a one-tile
+        // gap around its claim, so it is founded as a hut (gap 5..7). In the same
+        // tick it upgrades as far as it can without overlapping the manor (upgrades
+        // need no gap): a castle's claim 4..8 would overlap, so a manor (claim 5..7).
         world.walkers.push(new Walker(2, 6, 5));
         world.step();
         expect(world.buildings[1].level).toBe(BuildingLevel.Manor);
