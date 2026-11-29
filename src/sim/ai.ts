@@ -26,11 +26,14 @@ export interface Persona {
 }
 
 export const PERSONAS: Record<string, Persona> = {
-    /** Patient: grows its settlements, keeps a little mana back. */
+    /**
+     * Patient: grows its settlements, keeps a little mana back. Paced like an
+     * attentive human: about one small edit per second.
+     */
     builder: {
-        thinkInterval: 5,
+        thinkInterval: 10,
         manaReserve: 10,
-        maxCostPerAction: 12,
+        maxCostPerAction: 8,
         growWeight: 1,
         settleWeight: 0.6,
         lookAt: 4,

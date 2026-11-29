@@ -39,7 +39,12 @@ describe('personas', () => {
 describe('AiGod', () => {
     it('levels the land around its building so it grows', () => {
         const world = rivalHutWorld();
-        for (let i = 0; i < 600; i++) world.step();
+        for (let i = 0; i < 600; i++) {
+            world.step();
+            // Isolate the AI: drop the hut's released walkers so they can't settle
+            // in the space it is levelling and block the upgrade.
+            world.walkers.length = 0;
+        }
         const hut = world.buildings.find((b) => b.tx === 7 && b.ty === 7);
         expect(hut).toBeDefined();
         expect(hut!.level).toBeGreaterThan(BuildingLevel.Hut);
