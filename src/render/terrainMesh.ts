@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Heightmap } from '../sim/heightmap';
+import { splitsAlongAC } from '../sim/surface';
 
 /** World units per height step. One tile is 1×1 world unit. */
 export const HEIGHT_SCALE = 0.5;
@@ -74,9 +75,8 @@ export class TerrainMesh {
                 // Faint checkerboard so individual tiles stay readable.
                 if ((tx + ty) % 2 === 0) colour.multiplyScalar(0.95);
 
-                // Split along the diagonal whose ends are closer in height, so a single
-                // raised corner forms a clean peak instead of a fold.
-                if (Math.abs(a - c) <= Math.abs(b - d)) {
+                // Same split rule as surfaceHeight, so walkers stand exactly on the land.
+                if (splitsAlongAC(a, b, c, d)) {
                     put(tx, ty, a); put(tx, ty + 1, d); put(tx + 1, ty + 1, c);
                     put(tx, ty, a); put(tx + 1, ty + 1, c); put(tx + 1, ty, b);
                 } else {
