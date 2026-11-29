@@ -7,12 +7,13 @@ import type { Heightmap } from './heightmap';
  * More are added in later stages; each is one entry here plus its effect in
  * World.castPower.
  */
-export type PowerKind = 'beacon' | 'earthquake' | 'swamp';
+export type PowerKind = 'beacon' | 'earthquake' | 'swamp' | 'flood';
 
 export const POWER_COSTS: Record<PowerKind, number> = {
     beacon: 20,
     earthquake: 120,
     swamp: 80,
+    flood: 400,
 };
 
 /** Swamp covers the land tiles within this many tiles of the target. */

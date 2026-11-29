@@ -78,7 +78,7 @@ when the action was refused.
 |---|---|
 | `god.raise(x, y)` / `god.lower(x, y)` | Shape corner `(x, y)`. Costs one mana per corner moved. |
 | `god.levelTowards(x, y, h)` | Raise or lower corner `(x, y)` one step towards height `h`. |
-| `god.cast(power, tx, ty)` | Cast a power on a tile: `'beacon'` (20 mana), `'earthquake'` (120), `'swamp'` (80). |
+| `god.cast(power, tx, ty)` | Cast a power on a tile: `'beacon'` (20 mana), `'earthquake'` (120), `'swamp'` (80), `'flood'` (400, the whole island). |
 | `god.log(...parts)` | Write a line to the panel's log, tagged with the tick. |
 
 **Limit:** at most **3 actions per tick**. Extra calls are refused with

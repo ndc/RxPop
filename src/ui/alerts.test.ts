@@ -46,3 +46,17 @@ describe('alertsFor', () => {
         expect(a.key).toBe(b.key);
     });
 });
+
+describe('rival power alerts', () => {
+    it('warn about harmful powers and inform about beacons', () => {
+        const cast = (power: 'beacon' | 'earthquake' | 'swamp' | 'flood'): GameEvent =>
+            ({ kind: 'power', power, tx: 1, ty: 1, tribe: RIVAL });
+        const alerts = alertsFor([cast('earthquake'), cast('swamp'), cast('flood'), cast('beacon')], PLAYER);
+        expect(alerts.map((a) => [a.text, a.tone])).toEqual([
+            ['The rival caused an earthquake!', 'bad'],
+            ['The rival made a swamp', 'bad'],
+            ['The rival flooded the land!', 'bad'],
+            ['The rival planted a beacon', 'info'],
+        ]);
+    });
+});

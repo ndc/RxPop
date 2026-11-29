@@ -1,7 +1,15 @@
 import type { GameEvent } from '../sim/world';
 import type { TribeId } from '../sim/tribe';
+import type { PowerKind } from '../sim/powers';
 
 export type AlertTone = 'bad' | 'good' | 'info';
+
+const RIVAL_POWER_TEXT: Record<PowerKind, string> = {
+    beacon: 'The rival planted a beacon',
+    earthquake: 'The rival caused an earthquake!',
+    swamp: 'The rival made a swamp',
+    flood: 'The rival flooded the land!',
+};
 
 export interface Alert {
     /** Alerts with the same key close together in time are merged (shown as "×2"...). */
@@ -28,8 +36,13 @@ export function alertsFor(events: readonly GameEvent[], viewer: TribeId): Alert[
                 alerts.push({ key: `won:${e.result}:${area}`, text, tone: 'good', tx: e.tx, ty: e.ty });
             }
         } else if (e.kind === 'power' && e.tribe !== viewer) {
-            const text = e.power === 'beacon' ? 'The rival planted a beacon' : `The rival cast ${e.power}`;
-            alerts.push({ key: `power:${e.tribe}:${e.power}`, text, tone: 'info', tx: e.tx, ty: e.ty });
+            alerts.push({
+                key: `power:${e.tribe}:${e.power}`,
+                text: RIVAL_POWER_TEXT[e.power],
+                tone: e.power === 'beacon' ? 'info' : 'bad',
+                tx: e.tx,
+                ty: e.ty,
+            });
         }
     }
     return alerts;
