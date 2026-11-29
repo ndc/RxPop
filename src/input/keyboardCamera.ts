@@ -1,30 +1,19 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadKeyMap, type Action } from './keybindings';
 
 /**
- * Keyboard camera controls on top of OrbitControls. Keys are held, not tapped:
- *   W A S D / arrows  pan across the map (relative to where the camera faces)
- *   Q / E             rotate around the view centre
- *   R / F  (+ / -)    zoom in / out
- *   Home              reset to the starting view
+ * Keyboard camera controls on top of OrbitControls. Keys are held, not tapped.
+ * Which keys do what comes from ./keybindings (ESDF pan, W/R rotate, Q/A zoom,
+ * Home resets the view by default; overridable via localStorage).
  */
 
 const PAN_SPEED = 0.9; // fraction of the camera distance per second
 const ROTATE_SPEED = 1.6; // radians per second
 const ZOOM_SPEED = 1.5; // exponential factor per second
 
-const ACTIONS: Record<string, string> = {
-    KeyW: 'forward', ArrowUp: 'forward',
-    KeyS: 'back', ArrowDown: 'back',
-    KeyA: 'left', ArrowLeft: 'left',
-    KeyD: 'right', ArrowRight: 'right',
-    KeyQ: 'rotateLeft', KeyE: 'rotateRight',
-    KeyR: 'zoomIn', Equal: 'zoomIn', NumpadAdd: 'zoomIn',
-    KeyF: 'zoomOut', Minus: 'zoomOut', NumpadSubtract: 'zoomOut',
-};
-
 export class KeyboardCamera {
-    private readonly held = new Set<string>();
+    private readonly held = new Set<Action>();
     private readonly homePosition: THREE.Vector3;
     private readonly homeTarget: THREE.Vector3;
 
@@ -38,12 +27,16 @@ export class KeyboardCamera {
         private readonly camera: THREE.Camera,
         private readonly controls: OrbitControls,
         target: Window = window,
+        private readonly keyMap: Map<string, Action> = loadKeyMap(),
     ) {
         this.homePosition = camera.position.clone();
         this.homeTarget = controls.target.clone();
 
         target.addEventListener('keydown', (e) => this.onKeyDown(e));
-        target.addEventListener('keyup', (e) => this.held.delete(ACTIONS[e.code]));
+        target.addEventListener('keyup', (e) => {
+            const action = this.keyMap.get(e.code);
+            if (action) this.held.delete(action);
+        });
         // Releasing a key while the window is unfocused never fires keyup.
         target.addEventListener('blur', () => this.held.clear());
     }
@@ -60,10 +53,10 @@ export class KeyboardCamera {
         this.forward.set(-this.offset.x, 0, -this.offset.z).normalize();
         this.right.set(-this.forward.z, 0, this.forward.x);
         this.move.set(0, 0, 0);
-        if (this.held.has('forward')) this.move.add(this.forward);
-        if (this.held.has('back')) this.move.sub(this.forward);
-        if (this.held.has('right')) this.move.add(this.right);
-        if (this.held.has('left')) this.move.sub(this.right);
+        if (this.held.has('panForward')) this.move.add(this.forward);
+        if (this.held.has('panBack')) this.move.sub(this.forward);
+        if (this.held.has('panRight')) this.move.add(this.right);
+        if (this.held.has('panLeft')) this.move.sub(this.right);
         if (this.move.lengthSq() > 0) {
             this.move.normalize().multiplyScalar(PAN_SPEED * distance * dt);
             controls.target.add(this.move);
@@ -98,14 +91,13 @@ export class KeyboardCamera {
 
     private onKeyDown(e: KeyboardEvent): void {
         if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
-        if (e.code === 'Home') {
+        const action = this.keyMap.get(e.code);
+        if (!action) return;
+        e.preventDefault(); // stop arrow keys scrolling the page
+        if (action === 'resetView') {
             this.reset();
-            e.preventDefault();
             return;
         }
-        const action = ACTIONS[e.code];
-        if (!action) return;
         this.held.add(action);
-        e.preventDefault(); // stop arrow keys scrolling the page
     }
 }
