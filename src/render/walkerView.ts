@@ -1,37 +1,21 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { World } from '../sim/world';
 import { surfaceHeight } from '../sim/surface';
 import { HEIGHT_SCALE } from './terrainMesh';
+import { TRIBE_COLOUR, buildModel } from './paint';
 
-const TRIBE_COLOUR = 0x2f5fd0;
 const SKIN_COLOUR = 0xf0c8a0;
 /** Figures are drawn larger than life (relative to a 1-unit tile) so they read at a distance. */
 const FIGURE_SCALE = 1.7;
 
 /** Body (a cone in the tribe colour) plus head, as one geometry with vertex colours. */
 function createFigureGeometry(): THREE.BufferGeometry {
-    const paint = (geometry: THREE.BufferGeometry, hex: number): THREE.BufferGeometry => {
-        const colour = new THREE.Color(hex);
-        const count = geometry.getAttribute('position').count;
-        const colours = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) colour.toArray(colours, i * 3);
-        geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-        return geometry;
-    };
-
-    const body = new THREE.ConeGeometry(0.11, 0.3, 8).translate(0, 0.15, 0);
-    const head = new THREE.SphereGeometry(0.075, 8, 6).translate(0, 0.35, 0);
-    // A small nose-like bump so you can see which way the walker faces (+z).
-    const nose = new THREE.BoxGeometry(0.04, 0.04, 0.05).translate(0, 0.35, 0.08);
-
-    const merged = mergeGeometries([
-        paint(body.toNonIndexed(), TRIBE_COLOUR),
-        paint(head.toNonIndexed(), SKIN_COLOUR),
-        paint(nose.toNonIndexed(), SKIN_COLOUR),
+    return buildModel([
+        [new THREE.ConeGeometry(0.11, 0.3, 8).translate(0, 0.15, 0), TRIBE_COLOUR],
+        [new THREE.SphereGeometry(0.075, 8, 6).translate(0, 0.35, 0), SKIN_COLOUR],
+        // A small nose-like bump so you can see which way the walker faces (+z).
+        [new THREE.BoxGeometry(0.04, 0.04, 0.05).translate(0, 0.35, 0.08), SKIN_COLOUR],
     ]);
-    if (!merged) throw new Error('failed to build walker geometry');
-    return merged;
 }
 
 /**
