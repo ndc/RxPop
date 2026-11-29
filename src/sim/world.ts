@@ -7,7 +7,7 @@ import {
     type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
-import { type CastResult, POWER_COSTS, type PowerKind, earthquake, pullToBeacons } from './powers';
+import { type CastResult, POWER_COSTS, type PowerKind, SWAMP_RADIUS, earthquake, pullToBeacons } from './powers';
 import { GodApi } from '../script/godApi';
 import {
     RAID_RETARGET_TICKS, type RaidResult, chooseRaidTargets, raid, resolveWalkerFights,
@@ -59,6 +59,9 @@ export class World {
     private nextBuildingId = 1;
     /** Id of the building claiming each tile, 0 for none. Indexed ty * size + tx. */
     private readonly claims: Int32Array;
+    /** Swamp tiles (index ty * size + tx), each with the corner heights it had when it became swamp. */
+    private readonly swamps = new Map<number, number[]>();
+    private swampChanges = 0;
 
     constructor(heightmap: Heightmap, seed: number, controllers: Controller[] = [{ kind: 'human' }]) {
         this.heightmap = heightmap;
@@ -103,6 +106,18 @@ export class World {
         return placed;
     }
 
+    /** Whether tile (tx, ty) is swamp: deadly to walkers, and nothing can be built there. */
+    isSwamp(tx: number, ty: number): boolean {
+        const size = this.heightmap.size;
+        if (tx < 0 || ty < 0 || tx >= size || ty >= size) return false;
+        return this.swamps.has(ty * size + tx);
+    }
+
+    /** A number that changes whenever swamp appears or clears, so views can tell when to redraw. */
+    get swampVersion(): number {
+        return this.swampChanges;
+    }
+
     /** Id of the building claiming tile (tx, ty), or 0 if unclaimed or off the map. */
     claimAt(tx: number, ty: number): number {
         const size = this.heightmap.size;
@@ -119,6 +134,7 @@ export class World {
             pullToBeacons(this.walkers, this.tribes);
         }
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
+        this.clearReshapedSwamps();
         this.removeLostWalkers();
         this.fightWalkers();
         this.raidBuildings();
@@ -179,6 +195,9 @@ export class World {
             case 'beacon':
                 if (!isLandTile(this.heightmap, tx, ty)) return { ok: false, cost: 0, reason: 'target' };
                 state.beacon = { tx, ty };
+                break;
+            case 'swamp':
+                if (this.makeSwamp(tx, ty) === 0) return { ok: false, cost: 0, reason: 'target' };
                 break;
             case 'earthquake':
                 if (tx < 0 || ty < 0 || tx >= this.heightmap.size || ty >= this.heightmap.size) {
@@ -339,11 +358,48 @@ export class World {
         this.walkers.length = kept;
     }
 
+    /**
+     * Turn the unclaimed land tiles within SWAMP_RADIUS of (tx, ty) into swamp.
+     * Tiles with buildings on them (claimed) are spared. Returns tiles turned.
+     */
+    private makeSwamp(tx: number, ty: number): number {
+        let made = 0;
+        for (let y = ty - SWAMP_RADIUS; y <= ty + SWAMP_RADIUS; y++) {
+            for (let x = tx - SWAMP_RADIUS; x <= tx + SWAMP_RADIUS; x++) {
+                if (!isLandTile(this.heightmap, x, y) || this.claimAt(x, y) !== 0 || this.isSwamp(x, y)) continue;
+                this.swamps.set(y * this.heightmap.size + x, this.tileCorners(x, y));
+                made++;
+            }
+        }
+        if (made > 0) this.swampChanges++;
+        return made;
+    }
+
+    /** Reshaping a swamp tile (any of its corners moving) drains it. */
+    private clearReshapedSwamps(): void {
+        const size = this.heightmap.size;
+        for (const [i, corners] of this.swamps) {
+            const tx = i % size;
+            const ty = (i - tx) / size;
+            const now = this.tileCorners(tx, ty);
+            if (now.some((h, k) => h !== corners[k])) {
+                this.swamps.delete(i);
+                this.swampChanges++;
+            }
+        }
+    }
+
+    private tileCorners(tx: number, ty: number): number[] {
+        const m = this.heightmap;
+        return [m.get(tx, ty), m.get(tx + 1, ty), m.get(tx, ty + 1), m.get(tx + 1, ty + 1)];
+    }
+
     /** Remove walkers that drowned or faded away (see WALKER_FADE_TICKS). */
     private removeLostWalkers(): void {
         let kept = 0;
         for (const walker of this.walkers) {
             if (!isLandTile(this.heightmap, walker.tileX, walker.tileY)) continue; // drowned
+            if (this.isSwamp(walker.tileX, walker.tileY)) continue; // sank into a swamp
             // Life on the road is hard: a walker loses one person every
             // WALKER_FADE_TICKS without a home, and is gone when none are left.
             // This keeps the population in step with the land that can hold it.
@@ -379,6 +435,7 @@ export class World {
      * together and every building keeps room to grow. Returns whether a building was placed.
      */
     private trySettle(tx: number, ty: number, people: number, tribe: TribeId): boolean {
+        if (this.isSwamp(tx, ty)) return false; // nothing can be built in a swamp
         const level = this.fittingLevel(tx, ty, buildingLevel(this.heightmap, tx, ty), 0, SETTLE_SPACING);
         if (level === BuildingLevel.None) return false;
 

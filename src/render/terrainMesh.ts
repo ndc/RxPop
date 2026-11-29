@@ -20,6 +20,7 @@ const COLOURS = {
     grassHigh: new THREE.Color(0x4a8f3e),
     rock: new THREE.Color(0x8f877b),
     snow: new THREE.Color(0xf2f4f5),
+    swamp: new THREE.Color(0x56603a),
 };
 
 const VERTS_PER_TILE = 6; // two triangles, not shared, so each tile is flat-coloured
@@ -47,7 +48,8 @@ export class TerrainMesh {
         this.update(map);
     }
 
-    update(map: Heightmap): void {
+    /** Rewrite the mesh from the heightmap. `isSwamp` marks tiles to paint as swamp. */
+    update(map: Heightmap, isSwamp: (tx: number, ty: number) => boolean = () => false): void {
         const half = map.size / 2;
         const colour = new THREE.Color();
         let v = 0;
@@ -71,7 +73,8 @@ export class TerrainMesh {
                 const c = map.get(tx + 1, ty + 1);
                 const d = map.get(tx, ty + 1);
 
-                tileColour(a, b, c, d, map.maxHeight, colour);
+                if (isSwamp(tx, ty)) colour.copy(COLOURS.swamp);
+                else tileColour(a, b, c, d, map.maxHeight, colour);
                 // Faint checkerboard so individual tiles stay readable.
                 if ((tx + ty) % 2 === 0) colour.multiplyScalar(0.95);
 

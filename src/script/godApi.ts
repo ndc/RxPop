@@ -141,6 +141,11 @@ export class GodApi {
         return this.world.heightmap.inBounds(x, y) ? this.world.heightmap.get(x, y) : -1;
     }
 
+    /** Whether tile (tx, ty) is swamp (walkers that enter it die; nothing can be built). */
+    isSwamp(tx: number, ty: number): boolean {
+        return this.world.isSwamp(tx, ty);
+    }
+
     /** The biggest building the land allows on tile (tx, ty) (ignoring neighbours). */
     buildingLevelAt(tx: number, ty: number): BuildingLevel {
         return buildingLevel(this.world.heightmap, tx, ty);
