@@ -236,6 +236,7 @@ window.addEventListener('resize', resize);
 resize();
 
 let drawnLandVersion = heightmap.version;
+let drawnSwampVersion = world.swampVersion;
 let lastFrame = performance.now();
 renderer.setAnimationLoop((now) => {
     const elapsed = (now - lastFrame) / 1000;
@@ -250,9 +251,10 @@ renderer.setAnimationLoop((now) => {
         }
     }
     // Redraw the land whenever anyone (you, a rival god, a power) has changed it.
-    if (heightmap.version !== drawnLandVersion) {
-        terrain.update(heightmap);
+    if (heightmap.version !== drawnLandVersion || world.swampVersion !== drawnSwampVersion) {
+        terrain.update(heightmap, (tx, ty) => world.isSwamp(tx, ty));
         drawnLandVersion = heightmap.version;
+        drawnSwampVersion = world.swampVersion;
     }
     walkerView.update(world, simLoop.alpha);
     buildingView.update(world);

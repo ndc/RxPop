@@ -63,6 +63,7 @@ These return **copies**: changing them changes nothing in the game.
 | `god.myWalkers()` | `[{ id, tribe, x, y, tileX, tileY, strength, homelessTicks, seeking }]` |
 | `god.heightAt(x, y)` | Height of corner `(x, y)`, or `-1` off the map. |
 | `god.buildingLevelAt(tx, ty)` | The biggest building the land allows on a tile (0 = none). |
+| `god.isSwamp(tx, ty)` | Whether a tile is swamp: walkers that enter it die, and nothing can be built there. |
 | `god.levellingCandidates(building, maxCost?)` | Safe one-step edits `{ x, y, action, cost, room }` that help one of your buildings grow. They never touch another building's land. |
 | `god.settlingCandidates(walker, maxCost?)` | Safe one-step edits `{ x, y, action, cost }` that help flatten the tile under one of your walkers. |
 | `god.random()` | A random number in [0, 1) from the game's **seeded** generator. |
@@ -77,7 +78,7 @@ when the action was refused.
 |---|---|
 | `god.raise(x, y)` / `god.lower(x, y)` | Shape corner `(x, y)`. Costs one mana per corner moved. |
 | `god.levelTowards(x, y, h)` | Raise or lower corner `(x, y)` one step towards height `h`. |
-| `god.cast(power, tx, ty)` | Cast a power on a tile, e.g. `god.cast('beacon', 10, 12)` (20 mana). |
+| `god.cast(power, tx, ty)` | Cast a power on a tile: `'beacon'` (20 mana), `'earthquake'` (120), `'swamp'` (80). |
 | `god.log(...parts)` | Write a line to the panel's log, tagged with the tick. |
 
 **Limit:** at most **3 actions per tick**. Extra calls are refused with

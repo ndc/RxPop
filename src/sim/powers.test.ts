@@ -3,7 +3,7 @@ import { Heightmap } from './heightmap';
 import { Walker } from './walker';
 import { World } from './world';
 import { STARTING_MANA } from './mana';
-import { BEACON_RADIUS, EARTHQUAKE_RADIUS, POWER_COSTS, pullToBeacons } from './powers';
+import { BEACON_RADIUS, EARTHQUAKE_RADIUS, POWER_COSTS, SWAMP_RADIUS, pullToBeacons } from './powers';
 import { type Controller, PLAYER, RIVAL } from './tribe';
 
 const TWO_HUMANS: Controller[] = [{ kind: 'human' }, { kind: 'human' }];
@@ -189,5 +189,77 @@ describe('earthquake', () => {
             return world.heightmap.version + ':' + world.heightmap.get(10, 14);
         };
         expect(run()).toBe(run());
+    });
+});
+
+describe('swamp', () => {
+    /** Flat land at height 2 (tiles 2..17) on a 20-tile map: walkers could settle anywhere. */
+    function flatWorld(): World {
+        const map = new Heightmap(20);
+        for (let i = 0; i < 2; i++) for (let y = 2; y <= 18; y++) for (let x = 2; x <= 18; x++) map.raise(x, y);
+        const world = new World(map, 1, TWO_HUMANS);
+        world.mana = 500;
+        return world;
+    }
+
+    it(`turns land within ${SWAMP_RADIUS} tiles into swamp for ${POWER_COSTS.swamp} mana`, () => {
+        const world = flatWorld();
+        expect(world.castPower(PLAYER, 'swamp', 10, 10)).toEqual({ ok: true, cost: POWER_COSTS.swamp });
+        expect(world.isSwamp(10, 10)).toBe(true);
+        expect(world.isSwamp(10 + SWAMP_RADIUS, 10 - SWAMP_RADIUS)).toBe(true);
+        expect(world.isSwamp(10 + SWAMP_RADIUS + 1, 10)).toBe(false);
+    });
+
+    it('is refused, at no cost, where there is no land to turn', () => {
+        const world = flatWorld();
+        expect(world.castPower(PLAYER, 'swamp', 0, 0)).toEqual({ ok: true, cost: POWER_COSTS.swamp }); // reaches land at 2
+        const sea = new World(new Heightmap(12), 1, TWO_HUMANS);
+        sea.mana = 500;
+        expect(sea.castPower(PLAYER, 'swamp', 6, 6)).toEqual({ ok: false, cost: 0, reason: 'target' });
+        expect(sea.mana).toBe(500);
+    });
+
+    it('swallows walkers that step into it', () => {
+        const world = flatWorld();
+        world.castPower(PLAYER, 'swamp', 10, 10);
+        const victim = new Walker(1, 10, 10, 5, RIVAL);
+        victim.settleDelay = 1000;
+        world.walkers.push(victim);
+        world.step();
+        expect(world.walkers).toHaveLength(0);
+        expect(world.populationOf(RIVAL)).toBe(0);
+    });
+
+    it('nothing is ever built on it', () => {
+        const world = flatWorld();
+        world.castPower(PLAYER, 'swamp', 10, 10);
+        // Walkers all around the swamp settle wherever they can, but never on it.
+        for (const [x, y] of [[7, 10], [13, 10], [10, 7], [10, 13], [7, 7], [13, 13]]) {
+            world.walkers.push(new Walker(world.walkers.length + 1, x, y, 1, PLAYER));
+        }
+        for (let i = 0; i < 300; i++) world.step();
+        expect(world.buildings.length).toBeGreaterThan(0);
+        for (const b of world.buildings) expect(world.isSwamp(b.tx, b.ty)).toBe(false);
+    });
+
+    it('spares tiles with buildings on them', () => {
+        const world = flatWorld();
+        world.walkers.push(new Walker(1, 10, 10, 1, PLAYER));
+        world.step(); // a castle at (10,10) claiming 8..12
+        world.castPower(RIVAL, 'swamp', 10, 10);
+        expect(world.isSwamp(10, 10)).toBe(false);
+        expect(world.buildings).toHaveLength(1);
+    });
+
+    it('drains when the land under it is reshaped', () => {
+        const world = flatWorld();
+        world.castPower(PLAYER, 'swamp', 10, 10);
+        const version = world.swampVersion;
+        world.heightmap.raise(11, 11); // a corner of tiles (10..11, 10..11)
+        world.step();
+        expect(world.isSwamp(10, 10)).toBe(false);
+        expect(world.isSwamp(11, 11)).toBe(false);
+        expect(world.isSwamp(8, 8)).toBe(true); // untouched swamp stays
+        expect(world.swampVersion).not.toBe(version);
     });
 });
