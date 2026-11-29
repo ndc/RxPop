@@ -1,0 +1,173 @@
+# Scripting your god
+
+Every god in the game, including the computer rival, can be played by a
+JavaScript script. Open the **⟨/⟩ Script** panel under the HUD, write or edit a
+script, and press **Run**. Your script plays your tribe alongside your mouse
+and keyboard, and it spends the same mana.
+
+The panel opens with [`src/scripts/builder.js`](src/scripts/builder.js), the
+rival's complete brain. Reading it is the quickest way to learn the API.
+
+## The two names in scope
+
+A script is the body of a function called once with:
+
+| Name | What it is |
+|---|---|
+| `god` | Your tribe's god: events, read-only views of the world, and actions. |
+| `rx` | The [RxJS](https://rxjs.dev) library. Optional: plain callbacks work too. |
+
+The script sets up its handlers and returns. From then on the game calls those
+handlers at the end of every tick.
+
+`god` is an ordinary event emitter (`on` / `off`), so both styles work:
+
+```js
+// Plain JavaScript
+god.on('tick', ({ tick }) => { /* ... */ });
+
+// RxJS (fromEvent understands on/off emitters)
+rx.fromEvent(god, 'tick').pipe(rx.filter(({ tick }) => tick % 10 === 0)).subscribe(/* ... */);
+```
+
+## Events
+
+`god.on(event, handler)` returns a function that stops listening. There are
+also `god.off(event, handler)` and `god.once(event, handler)`.
+
+| Event | Payload | When |
+|---|---|---|
+| `tick` | `{ tick }` | Every tick (10 per second), after everything else. A good moment to decide and act. |
+| `fight` | `{ x, y }` | Enemy walkers fought (tile coordinates). |
+| `raid` | `{ tx, ty, result, attacker, defender }` | A walker attacked a building. `result` is `'captured'`, `'repelled'` or `'razed'`. |
+| `terraform` | `{ x, y, action, tribe }` | Someone raised or lowered corner `(x, y)`. |
+| `power` | `{ power, tx, ty, tribe }` | Someone cast a power, e.g. `'beacon'`. |
+| `buildingAttacked` | `{ tx, ty, result, attacker }` | Shortcut: one of **your** buildings was raided. |
+| `buildingLost` | `{ tx, ty, result, attacker }` | Shortcut: one of your buildings was captured or razed. |
+| `walkerHomeless` | a walker (see below) | One of your walkers has gone 5 s without finding a home. |
+
+All of a tick's events arrive before that tick's `tick` event.
+
+## Looking at the world
+
+These return **copies**: changing them changes nothing in the game.
+
+| Member | Gives |
+|---|---|
+| `god.tribe` | Your tribe id (0 is the human player's tribe). |
+| `god.mana` | Your mana (fractional). |
+| `god.tick` | The current tick. |
+| `god.mapSize` | Tiles along each side; corners go from `0` to `mapSize`. |
+| `god.myBuildings()` | `[{ id, tribe, tx, ty, level, population, capacity }]`. `level` is 1 hut, 2 house, 3 manor, 4 castle. |
+| `god.enemyBuildings()` | The same, for every other tribe. |
+| `god.myWalkers()` | `[{ id, tribe, x, y, tileX, tileY, strength, homelessTicks, seeking }]` |
+| `god.heightAt(x, y)` | Height of corner `(x, y)`, or `-1` off the map. |
+| `god.buildingLevelAt(tx, ty)` | The biggest building the land allows on a tile (0 = none). |
+| `god.levellingCandidates(building, maxCost?)` | Safe one-step edits `{ x, y, action, cost, room }` that help one of your buildings grow. They never touch another building's land. |
+| `god.settlingCandidates(walker, maxCost?)` | Safe one-step edits `{ x, y, action, cost }` that help flatten the tile under one of your walkers. |
+| `god.random()` | A random number in [0, 1) from the game's **seeded** generator. |
+
+## Acting
+
+Actions cost mana exactly like your clicks. Each returns
+`{ ok, cost, reason }`, where `reason` is `'mana'`, `'target'` or `'budget'`
+when the action was refused.
+
+| Action | Does |
+|---|---|
+| `god.raise(x, y)` / `god.lower(x, y)` | Shape corner `(x, y)`. Costs one mana per corner moved. |
+| `god.levelTowards(x, y, h)` | Raise or lower corner `(x, y)` one step towards height `h`. |
+| `god.cast(power, tx, ty)` | Cast a power on a tile, e.g. `god.cast('beacon', 10, 12)` (20 mana). |
+| `god.log(...parts)` | Write a line to the panel's log, tagged with the tick. |
+
+**Limit:** at most **3 actions per tick**. Extra calls are refused with
+`reason: 'budget'`.
+
+## Rules that keep games fair and replayable
+
+- **Count time in ticks, never milliseconds.** Use `tick % 10 === 0` or
+  `god.tick - last >= 100`, not `setTimeout`, `Date.now()` or RxJS
+  `throttleTime` / `interval`. Scripts run inside the game tick, so tick-based
+  timing makes every game replay exactly.
+- **Use `god.random()`**, not `Math.random()`, for the same reason.
+- **You see what a player sees.** The views above are all there is.
+- **Errors don't break the game.** A handler that throws is logged and the
+  script carries on. A script whose handlers throw **5 times within 50 ticks**
+  is disabled, and so is one that fails to start. Fix it and press **Run**
+  again.
+- **Trusted code only.** Scripts run in the game's page with full access, so
+  only run scripts you trust. (A sandboxed host may come later.)
+- Your script is saved in the browser between visits. **Load example** brings
+  back the builder.
+
+## Example: a defender (RxJS)
+
+When one of your buildings is attacked, plant your beacon on it so your people
+rally there. This is [`src/scripts/examples/defender.js`](src/scripts/examples/defender.js):
+
+```js
+const { fromEvent, filter } = rx;
+
+const BEACON_COST = 20;
+const COOLDOWN = 100; // ticks between rallies (10 ticks = 1 second)
+
+let lastRally = -Infinity;
+
+fromEvent(god, 'buildingAttacked')
+    .pipe(
+        filter(() => god.tick - lastRally >= COOLDOWN),
+        filter(() => god.mana >= BEACON_COST),
+    )
+    .subscribe(({ tx, ty, result }) => {
+        const cast = god.cast('beacon', tx, ty);
+        if (cast.ok) {
+            lastRally = god.tick;
+            god.log(`raid on (${tx}, ${ty}) was ${result}: rallying there`);
+        }
+    });
+```
+
+## Example: a gardener (plain JavaScript)
+
+Every 2 seconds, make the cheapest edit that helps your smallest building grow.
+This is [`src/scripts/examples/gardener.js`](src/scripts/examples/gardener.js):
+
+```js
+const EVERY = 20;   // ticks between edits
+const RESERVE = 5;  // mana always kept in hand
+const MAX_COST = 10;
+
+god.on('tick', ({ tick }) => {
+    if (tick % EVERY !== 0) return;
+    const budget = Math.min(god.mana - RESERVE, MAX_COST);
+    if (budget < 1) return;
+
+    const buildings = god.myBuildings().sort((a, b) => a.level - b.level);
+    for (const building of buildings) {
+        const edits = god.levellingCandidates(building, budget);
+        if (edits.length === 0) continue;
+        const cheapest = edits.reduce((best, e) => (e.cost < best.cost ? e : best));
+        if (cheapest.action === 'raise') god.raise(cheapest.x, cheapest.y);
+        else god.lower(cheapest.x, cheapest.y);
+        return;
+    }
+});
+```
+
+Both examples are run by the test suite
+([`examples.test.ts`](src/scripts/examples/examples.test.ts)), so they stay in
+step with the API.
+
+## The computer rival
+
+The rival plays [`src/scripts/builder.js`](src/scripts/builder.js), its
+persona. The settings at the top of that file (`THINK_EVERY`, `MANA_RESERVE`,
+`MAX_COST`, the weights and `LOOK_AT`) change how it plays. A new persona is a
+new script registered in [`src/scripts/index.ts`](src/scripts/index.ts).
+
+When the rival was rewritten from built-in code into this script, it was
+play-tested against the old version: same rules, the same 8 islands, an idle
+opponent. Median rival population was 52 / 194 / 623 at 1 / 3 / 5 minutes,
+against 51 / 220 / 565 before, so it plays at the same strength. It spends
+somewhat more mana than the old version did over 5 minutes; that's one to tune
+later.
