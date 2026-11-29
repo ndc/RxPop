@@ -61,3 +61,35 @@ describe('World', () => {
         for (let i = 0; i < 10; i++) expect(a.random()).toBe(b.random());
     });
 });
+
+describe('FixedStepLoop speed and pause', () => {
+    function counter() {
+        let ticks = 0;
+        const loop = new FixedStepLoop(() => ticks++);
+        return { loop, ticks: () => ticks };
+    }
+
+    it('runs faster or slower with speed', () => {
+        for (const [speed, expected] of [[0.25, 2], [0.5, 5], [1, 10], [2, 20], [4, 40]] as const) {
+            const { loop, ticks } = counter();
+            loop.speed = speed;
+            for (let i = 0; i < 60; i++) loop.advance(1 / 60); // one real second
+            expect(ticks(), `speed ${speed}`).toBeGreaterThanOrEqual(expected - 1);
+            expect(ticks(), `speed ${speed}`).toBeLessThanOrEqual(expected);
+        }
+    });
+
+    it('runs no ticks while paused, and resumes where it left off', () => {
+        const { loop, ticks } = counter();
+        loop.advance(0.05);
+        loop.paused = true;
+        loop.advance(5);
+        expect(ticks()).toBe(0);
+        const alpha = loop.alpha;
+        loop.advance(1);
+        expect(loop.alpha).toBe(alpha);
+        loop.paused = false;
+        loop.advance(0.06);
+        expect(ticks()).toBe(1);
+    });
+});

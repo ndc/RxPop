@@ -6,6 +6,13 @@ import { tribeCss } from '../render/paint';
 /** How often the numbers are refreshed, in ms. More often is wasted work. */
 const REFRESH_MS = 200;
 
+/** What the speed buttons do. */
+export interface SpeedControls {
+    togglePause: () => void;
+    slower: () => void;
+    faster: () => void;
+}
+
 /**
  * Plain-HTML overlay in the top-left corner: the player's population,
  * buildings, walkers and mana bar, then one compact line per rival tribe.
@@ -22,9 +29,11 @@ export class Hud {
     private readonly rivals: HTMLElement;
     private readonly rivalRows = new Map<TribeId, HTMLElement>();
     private lastRefresh = -Infinity;
+    private readonly speedLabel: HTMLElement;
+    private readonly pauseButton: HTMLElement;
 
     /** @param caption a small line at the bottom, e.g. the seed and map size */
-    constructor(parent: HTMLElement = document.body, caption = '') {
+    constructor(parent: HTMLElement = document.body, caption = '', controls?: SpeedControls) {
         this.root = document.createElement('div');
         this.root.className = 'hud';
         this.root.innerHTML = `
@@ -36,6 +45,12 @@ export class Hud {
                 <div class="hud-mana-text" data-id="manaText">Mana</div>
             </div>
             <div class="hud-rivals" data-id="rivals"></div>
+            <div class="hud-speed" data-id="speedRow">
+                <button type="button" data-id="pause" title="Pause (P)">⏸</button>
+                <button type="button" data-id="slower" title="Slower ([)">−</button>
+                <span data-id="speed">1×</span>
+                <button type="button" data-id="faster" title="Faster (])">+</button>
+            </div>
             <div class="hud-caption" data-id="caption"></div>`;
         parent.appendChild(this.root);
 
@@ -48,6 +63,15 @@ export class Hud {
         this.manaText = find('manaText');
         this.rivals = find('rivals');
         find('caption').textContent = caption;
+        this.speedLabel = find('speed');
+        this.pauseButton = find('pause');
+        if (controls) {
+            this.pauseButton.addEventListener('click', controls.togglePause);
+            find('slower').addEventListener('click', controls.slower);
+            find('faster').addEventListener('click', controls.faster);
+        } else {
+            find('speedRow').hidden = true;
+        }
     }
 
     /** Refresh from the world, at most every REFRESH_MS. `now` is in ms. */
@@ -71,6 +95,13 @@ export class Hud {
         }
     }
 
+    /** Show the game speed, e.g. "2×", or "Paused". */
+    showSpeed(speed: number, paused: boolean): void {
+        this.speedLabel.textContent = paused ? 'Paused' : `${formatSpeed(speed)}×`;
+        this.pauseButton.textContent = paused ? '▶' : '⏸';
+        this.pauseButton.title = paused ? 'Resume (P)' : 'Pause (P)';
+    }
+
     /** Briefly flash the mana bar red: an action was refused for lack of mana. */
     flashNotEnoughMana(): void {
         this.manaBar.classList.remove('denied');
@@ -88,4 +119,11 @@ export class Hud {
         }
         return row;
     }
+}
+
+/** 0.25 → "¼", 0.5 → "½", others as numbers. */
+function formatSpeed(speed: number): string {
+    if (speed === 0.25) return '¼';
+    if (speed === 0.5) return '½';
+    return String(speed);
 }
