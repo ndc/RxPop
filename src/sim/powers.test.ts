@@ -3,7 +3,7 @@ import { Heightmap } from './heightmap';
 import { Walker } from './walker';
 import { World } from './world';
 import { STARTING_MANA } from './mana';
-import { BEACON_RADIUS, POWER_COSTS, pullToBeacons } from './powers';
+import { BEACON_RADIUS, EARTHQUAKE_RADIUS, POWER_COSTS, pullToBeacons } from './powers';
 import { type Controller, PLAYER, RIVAL } from './tribe';
 
 const TWO_HUMANS: Controller[] = [{ kind: 'human' }, { kind: 'human' }];
@@ -102,5 +102,92 @@ describe('events', () => {
         world.terraform(6, 6, 'raise', RIVAL);
         world.terraform(0, 0, 'lower', RIVAL); // already at sea level
         expect(world.events).toEqual([{ kind: 'terraform', x: 6, y: 6, action: 'raise', tribe: RIVAL }]);
+    });
+});
+
+describe('earthquake', () => {
+    /** A wide flat plateau at height 3 (tiles 3..20), on a 24-tile map. */
+    function plateauWorld(): World {
+        const map = new Heightmap(24);
+        for (let i = 0; i < 3; i++) for (let y = 3; y <= 21; y++) for (let x = 3; x <= 21; x++) map.raise(x, y);
+        return new World(map, 5, TWO_HUMANS);
+    }
+
+    /** Every corner whose height differs between two maps. */
+    function changedCorners(a: Heightmap, b: Heightmap): Array<[number, number]> {
+        const out: Array<[number, number]> = [];
+        for (let y = 0; y <= a.size; y++) for (let x = 0; x <= a.size; x++) if (a.get(x, y) !== b.get(x, y)) out.push([x, y]);
+        return out;
+    }
+
+    it(`costs ${POWER_COSTS.earthquake} mana and is refused when unaffordable`, () => {
+        const world = plateauWorld();
+        world.mana = POWER_COSTS.earthquake - 1;
+        expect(world.castPower(PLAYER, 'earthquake', 12, 12)).toEqual({ ok: false, cost: 0, reason: 'mana' });
+        world.mana = 500;
+        expect(world.castPower(PLAYER, 'earthquake', 12, 12)).toEqual({ ok: true, cost: POWER_COSTS.earthquake });
+        expect(world.mana).toBe(500 - POWER_COSTS.earthquake);
+    });
+
+    it('can\'t be cast off the map', () => {
+        const world = plateauWorld();
+        world.mana = 500;
+        expect(world.castPower(PLAYER, 'earthquake', -1, 5).reason).toBe('target');
+        expect(world.castPower(PLAYER, 'earthquake', 24, 5).reason).toBe('target');
+    });
+
+    it(`shakes the land only within ${EARTHQUAKE_RADIUS} tiles of the target`, () => {
+        const world = plateauWorld();
+        world.mana = 500;
+        const before = world.heightmap.clone();
+        world.castPower(PLAYER, 'earthquake', 12, 12);
+        const changed = changedCorners(before, world.heightmap);
+        expect(changed.length).toBeGreaterThan(5);
+        for (const [x, y] of changed) {
+            expect(x).toBeGreaterThanOrEqual(12 - EARTHQUAKE_RADIUS);
+            expect(x).toBeLessThanOrEqual(13 + EARTHQUAKE_RADIUS);
+            expect(y).toBeGreaterThanOrEqual(12 - EARTHQUAKE_RADIUS);
+            expect(y).toBeLessThanOrEqual(13 + EARTHQUAKE_RADIUS);
+        }
+    });
+
+    it('keeps the slope rule', () => {
+        const world = plateauWorld();
+        world.mana = 500;
+        for (const [tx, ty] of [[12, 12], [5, 5], [20, 6]]) {
+            world.castPower(PLAYER, 'earthquake', tx, ty);
+            world.mana = 500;
+        }
+        const m = world.heightmap;
+        for (let y = 0; y < m.corners; y++) {
+            for (let x = 0; x < m.corners; x++) {
+                for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+                    if (m.inBounds(x + dx, y + dy)) expect(Math.abs(m.get(x, y) - m.get(x + dx, y + dy))).toBeLessThanOrEqual(1);
+                }
+            }
+        }
+    });
+
+    it('breaks up a castle standing in it', () => {
+        const world = plateauWorld();
+        world.walkers.push(new Walker(1, 12, 12, 5, RIVAL));
+        world.step();
+        const castle = world.buildings[0];
+        expect(castle.level).toBe(4);
+        world.mana = 500;
+        world.castPower(PLAYER, 'earthquake', 12, 12);
+        world.step();
+        const after = world.buildings.find((b) => b.id === castle.id);
+        expect(after === undefined || after.level < 4).toBe(true);
+    });
+
+    it('shakes the same way from the same seed', () => {
+        const run = () => {
+            const world = plateauWorld();
+            world.mana = 500;
+            world.castPower(PLAYER, 'earthquake', 10, 14);
+            return world.heightmap.version + ':' + world.heightmap.get(10, 14);
+        };
+        expect(run()).toBe(run());
     });
 });

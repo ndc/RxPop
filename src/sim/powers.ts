@@ -1,15 +1,17 @@
 import type { Walker } from './walker';
 import type { TribeState } from './tribe';
+import type { Heightmap } from './heightmap';
 
 /**
  * Divine powers a tribe's god can cast at a map tile for a fixed mana cost.
  * More are added in later stages; each is one entry here plus its effect in
  * World.castPower.
  */
-export type PowerKind = 'beacon';
+export type PowerKind = 'beacon' | 'earthquake';
 
 export const POWER_COSTS: Record<PowerKind, number> = {
     beacon: 20,
+    earthquake: 120,
 };
 
 export interface CastResult {
@@ -38,4 +40,48 @@ export function pullToBeacons(walkers: Walker[], tribes: TribeState[]): void {
         const distance = Math.max(Math.abs(w.tileX - beacon.tx), Math.abs(w.tileY - beacon.ty));
         if (distance > BEACON_RADIUS) w.seek(beacon.tx, beacon.ty);
     }
+}
+
+/** An earthquake shakes corners within this many tiles of the target tile. */
+export const EARTHQUAKE_RADIUS = 3;
+/** Random one-step jolts an earthquake tries. */
+export const EARTHQUAKE_JOLTS = 30;
+
+/**
+ * Shake the land around tile (tx, ty): EARTHQUAKE_JOLTS random raises and
+ * lowers of corners near it. Flat land breaks up, so buildings there shrink or
+ * collapse at the next tick. A jolt whose slope would spread outside the
+ * quake's area is skipped, so the damage stays local. Returns corners changed.
+ */
+export function earthquake(map: Heightmap, tx: number, ty: number, random: () => number): number {
+    // The quake's area: corners of the tiles within the radius.
+    const x0 = Math.max(0, tx - EARTHQUAKE_RADIUS);
+    const y0 = Math.max(0, ty - EARTHQUAKE_RADIUS);
+    const x1 = Math.min(map.size, tx + 1 + EARTHQUAKE_RADIUS);
+    const y1 = Math.min(map.size, ty + 1 + EARTHQUAKE_RADIUS);
+    let changed = 0;
+
+    for (let i = 0; i < EARTHQUAKE_JOLTS; i++) {
+        const x = x0 + Math.floor(random() * (x1 - x0 + 1));
+        const y = y0 + Math.floor(random() * (y1 - y0 + 1));
+        const up = random() < 0.5;
+        const trial = map.clone();
+        if ((up ? trial.raise(x, y) : trial.lower(x, y)) === 0) continue;
+        if (!changesStayInside(map, trial, x0, y0, x1, y1)) continue;
+        changed += up ? map.raise(x, y) : map.lower(x, y);
+    }
+    return changed;
+}
+
+/** Whether every corner that differs between `before` and `after` lies in [x0..x1] × [y0..y1]. */
+function changesStayInside(before: Heightmap, after: Heightmap, x0: number, y0: number, x1: number, y1: number): boolean {
+    // Slopes spread at most one corner per height step, so look a maxHeight margin around the area.
+    const m = before.maxHeight;
+    for (let y = Math.max(0, y0 - m); y <= Math.min(before.size, y1 + m); y++) {
+        for (let x = Math.max(0, x0 - m); x <= Math.min(before.size, x1 + m); x++) {
+            const inside = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+            if (!inside && after.get(x, y) !== before.get(x, y)) return false;
+        }
+    }
+    return true;
 }

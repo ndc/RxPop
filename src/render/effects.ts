@@ -5,6 +5,8 @@ import { HEIGHT_SCALE } from './terrainMesh';
 import { tribeColour } from './paint';
 import { PLAYER, type TribeId } from '../sim/tribe';
 
+const DUST = 0x9a8466;
+
 /** Never keep more than this many effects alive; the oldest go first. */
 const MAX_EFFECTS = 80;
 
@@ -57,7 +59,8 @@ export class EffectsView {
         this.ring.dispose();
     }
 
-    private add(world: World, e: GameEvent): void {
+    /** Show one event right away, e.g. a power the player just cast between ticks. */
+    add(world: World, e: GameEvent): void {
         switch (e.kind) {
             case 'fight':
                 this.spawn(world, e.x, e.y, this.puff, 0xfff1b8, 0.12, 0.45, 0.45, 0.9, 0.35);
@@ -68,10 +71,20 @@ export class EffectsView {
                 this.spawn(world, e.x, e.y, this.ring, tribeColour(e.tribe), 0.3, 1.6, 0.8, 0.9, 0.05);
                 this.spawn(world, e.x, e.y, this.puff, tribeColour(e.tribe), 0.12, 0.35, 0.6, 0.9, 0.25);
                 break;
-            case 'power':
+            case 'power': {
+                const x = e.tx + 0.5;
+                const y = e.ty + 0.5;
+                if (e.power === 'earthquake') {
+                    // Shown for everyone, even the caster: rolling dust rings and a cloud.
+                    this.spawn(world, x, y, this.ring, DUST, 0.5, 4.5, 1.2, 0.9, 0.15);
+                    this.spawn(world, x, y, this.ring, DUST, 0.3, 3, 1.6, 0.7, 0.4);
+                    this.spawn(world, x, y, this.puff, DUST, 0.6, 2.2, 1.4, 0.6, 0.6);
+                    break;
+                }
                 if (e.tribe === this.viewer) break;
-                this.spawn(world, e.tx + 0.5, e.ty + 0.5, this.ring, tribeColour(e.tribe), 0.5, 4, 1.4, 0.9, 0.1);
+                this.spawn(world, x, y, this.ring, tribeColour(e.tribe), 0.5, 4, 1.4, 0.9, 0.1);
                 break;
+            }
             case 'raid': {
                 const x = e.tx + 0.5;
                 const y = e.ty + 0.5;

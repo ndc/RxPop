@@ -7,7 +7,7 @@ import {
     type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
-import { type CastResult, POWER_COSTS, type PowerKind, pullToBeacons } from './powers';
+import { type CastResult, POWER_COSTS, type PowerKind, earthquake, pullToBeacons } from './powers';
 import { GodApi } from '../script/godApi';
 import {
     RAID_RETARGET_TICKS, type RaidResult, chooseRaidTargets, raid, resolveWalkerFights,
@@ -179,6 +179,12 @@ export class World {
             case 'beacon':
                 if (!isLandTile(this.heightmap, tx, ty)) return { ok: false, cost: 0, reason: 'target' };
                 state.beacon = { tx, ty };
+                break;
+            case 'earthquake':
+                if (tx < 0 || ty < 0 || tx >= this.heightmap.size || ty >= this.heightmap.size) {
+                    return { ok: false, cost: 0, reason: 'target' };
+                }
+                earthquake(this.heightmap, tx, ty, this.random);
                 break;
         }
         state.mana -= cost;

@@ -185,6 +185,9 @@ canvas.addEventListener('pointerup', (e) => {
         const tile = e.button === 0 ? picker.pickTile(e.clientX, e.clientY) : null;
         if (!tile) return;
         const cast = world.castPower(PLAYER, tool, tile.x, tile.y);
+        // Casts happen between ticks, so show the cast's effect now rather than after the next tick.
+        const castEvent = world.events.at(-1);
+        if (cast.ok && castEvent?.kind === 'power') effects.add(world, castEvent);
         if (cast.ok) selectTool('shape'); // one cast per selection, so mana isn't spent by accident
         else if (cast.reason === 'mana') hud.flashNotEnoughMana();
         return;
