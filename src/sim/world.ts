@@ -9,6 +9,7 @@ import {
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
 import { AiGod, getPersona } from './ai';
 import { type CastResult, POWER_COSTS, type PowerKind, pullToBeacons } from './powers';
+import { GodApi } from '../script/godApi';
 import {
     RAID_RETARGET_TICKS, type RaidResult, chooseRaidTargets, raid, resolveWalkerFights,
 } from './combat';
@@ -53,6 +54,8 @@ export class World {
     readonly ais: AiGod[];
     /** What happened during the last `step()`; cleared at the start of each step. */
     readonly events: GameEvent[] = [];
+    /** Script-facing gods, created on first request with `god(tribe)`. */
+    private readonly gods = new Map<TribeId, GodApi>();
     /** Seeded random source for everything in the simulation. Never use Math.random in sim code. */
     readonly random: () => number;
     private nextWalkerId = 1;
@@ -130,6 +133,8 @@ export class World {
             const income = this.settledPopulationOf(tribe.id) * MANA_PER_PERSON_PER_TICK;
             tribe.mana = Math.min(MAX_MANA, tribe.mana + income);
         }
+        // Last: scripted gods hear about this tick and may act (deterministically, in tribe order).
+        for (const god of [...this.gods.values()].sort((a, b) => a.tribe - b.tribe)) god.dispatch(this.events);
     }
 
     /** The human player's mana (shortcut for `tribes[PLAYER].mana`). */
@@ -148,6 +153,20 @@ export class World {
         let total = 0;
         for (const b of this.buildings) total += b.population;
         return total;
+    }
+
+    /**
+     * The scripting interface for `tribe`'s god (created on first use). Its
+     * handlers run at the end of every tick, after all of that tick's events.
+     */
+    god(tribe: TribeId): GodApi {
+        if (!this.tribes[tribe]) throw new RangeError(`no tribe ${tribe}`);
+        let god = this.gods.get(tribe);
+        if (!god) {
+            god = new GodApi(this, tribe);
+            this.gods.set(tribe, god);
+        }
+        return god;
     }
 
     /**
