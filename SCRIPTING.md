@@ -100,6 +100,12 @@ when the action was refused.
   only run scripts you trust. (A sandboxed host may come later.)
 - Your script is saved in the browser between visits. **Load example** brings
   back the builder.
+- **Saved games restart scripts.** A save holds the whole world, but not a
+  script's own variables. When a game is loaded, the rival's script starts
+  fresh, and your panel script needs **Run** again. A script that keeps no state
+  of its own (it decides only from `god` and the tick) carries on exactly as
+  before. One that remembers things, like the builder's last rally time, starts
+  from scratch.
 
 ## Example: a defender (RxJS)
 

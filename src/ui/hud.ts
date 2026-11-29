@@ -10,6 +10,7 @@ const REFRESH_MS = 200;
 export interface SpeedControls {
     togglePause: () => void;
     toggleMute: () => void;
+    openSave: () => void;
     slower: () => void;
     faster: () => void;
 }
@@ -53,6 +54,7 @@ export class Hud {
                 <span data-id="speed">1×</span>
                 <button type="button" data-id="faster" title="Faster (])">+</button>
                 <button type="button" data-id="mute" class="hud-mute" title="Sound on (M)">🔊</button>
+                <button type="button" data-id="save" title="Save game">💾</button>
             </div>
             <div class="hud-caption" data-id="caption"></div>`;
         parent.appendChild(this.root);
@@ -74,6 +76,7 @@ export class Hud {
             find('slower').addEventListener('click', controls.slower);
             find('faster').addEventListener('click', controls.faster);
             this.muteButton.addEventListener('click', controls.toggleMute);
+            find('save').addEventListener('click', controls.openSave);
         } else {
             find('speedRow').hidden = true;
         }
