@@ -62,10 +62,11 @@ export class KeyboardCamera {
             controls.target.add(this.move);
         }
 
-        // Rotate around the vertical axis through the target.
+        // Rotate around the vertical axis through the target. "Left" means the map
+        // turns to the left on screen, which is the camera orbiting to the right.
         let turn = 0;
-        if (this.held.has('rotateLeft')) turn -= 1;
-        if (this.held.has('rotateRight')) turn += 1;
+        if (this.held.has('rotateLeft')) turn += 1;
+        if (this.held.has('rotateRight')) turn -= 1;
         if (turn !== 0) this.offset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn * ROTATE_SPEED * dt);
 
         // Zoom: scale the distance, clamped to the orbit limits.
