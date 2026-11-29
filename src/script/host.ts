@@ -1,6 +1,7 @@
 import type { World } from '../sim/world';
 import type { TribeId } from '../sim/tribe';
 import { type GodApi, describeError } from './godApi';
+import { personaScript } from '../scripts';
 
 /** A script is disabled once its handlers throw this many times within ERROR_WINDOW_TICKS. */
 export const MAX_ERRORS = 5;
@@ -82,15 +83,17 @@ export class ScriptHost {
 }
 
 /**
- * Start a host for every tribe whose controller is a script. `rx` is the
- * library handed to scripts as `rx`.
+ * Start a host for every tribe played by a script: its own source, or for an
+ * AI tribe the built-in script of its persona. `rx` is the library handed to
+ * scripts as `rx`. Throws RangeError for an unknown persona.
  */
 export function startScripts(world: World, rx: unknown): ScriptHost[] {
     const hosts: ScriptHost[] = [];
     for (const tribe of world.tribes) {
         const controller = tribe.controller;
-        if (controller.kind !== 'script') continue;
-        const host = new ScriptHost(world.god(tribe.id), controller.source, rx);
+        if (controller.kind === 'human') continue;
+        const source = controller.kind === 'script' ? controller.source : personaScript(controller.persona);
+        const host = new ScriptHost(world.god(tribe.id), source, rx);
         host.start();
         hosts.push(host);
     }

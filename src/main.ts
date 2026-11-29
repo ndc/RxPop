@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { generateIsland } from './sim/heightmap';
+import * as rx from 'rxjs';
 import { World } from './sim/world';
+import { startScripts } from './script/host';
 import { type Controller, PLAYER, RIVAL } from './sim/tribe';
 import { findStartPositions } from './sim/startPositions';
 import { FixedStepLoop } from './sim/gameLoop';
@@ -59,6 +61,9 @@ if (!starts) throw new Error('the island is too small for two tribes');
 const [playerStart, rivalStart] = starts;
 world.spawnWalkersNear(STARTING_WALKERS, PLAYER, playerStart.tx, playerStart.ty);
 world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
+
+// Computer-controlled tribes are played by god scripts (src/scripts), given RxJS as `rx`.
+startScripts(world, rx);
 
 const walkerView = new WalkerView();
 scene.add(walkerView.object);

@@ -7,7 +7,6 @@ import {
     type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
-import { AiGod, getPersona } from './ai';
 import { type CastResult, POWER_COSTS, type PowerKind, pullToBeacons } from './powers';
 import { GodApi } from '../script/godApi';
 import {
@@ -50,8 +49,6 @@ export class World {
     tick = 0;
     /** One entry per tribe, indexed by TribeId. Tribe 0 is the human player. */
     readonly tribes: TribeState[];
-    /** The gods of the computer-controlled tribes. They act inside `step()`. */
-    readonly ais: AiGod[];
     /** What happened during the last `step()`; cleared at the start of each step. */
     readonly events: GameEvent[] = [];
     /** Script-facing gods, created on first request with `god(tribe)`. */
@@ -66,7 +63,6 @@ export class World {
     constructor(heightmap: Heightmap, seed: number, controllers: Controller[] = [{ kind: 'human' }]) {
         this.heightmap = heightmap;
         this.tribes = controllers.map((c, id) => new TribeState(id, c));
-        this.ais = controllers.flatMap((c, id) => (c.kind === 'ai' ? [new AiGod(id, getPersona(c.persona))] : []));
         this.random = mulberry32(seed);
         this.claims = new Int32Array(heightmap.size * heightmap.size);
     }
@@ -118,7 +114,6 @@ export class World {
     step(): void {
         this.tick++;
         this.events.length = 0;
-        for (const ai of this.ais) ai.step(this);
         if (this.tick % RAID_RETARGET_TICKS === 0) {
             chooseRaidTargets(this.walkers, this.buildings);
             pullToBeacons(this.walkers, this.tribes);
