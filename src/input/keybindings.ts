@@ -18,7 +18,7 @@ export const ACTIONS = [
     'zoomIn', 'zoomOut',
     'resetView',
     'toolShape', 'toolBeacon', 'toolEarthquake', 'toolSwamp', 'toolFlood',
-    'pause', 'slower', 'faster',
+    'pause', 'slower', 'faster', 'mute',
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
@@ -42,6 +42,7 @@ export const DEFAULT_BINDINGS: Bindings = {
     pause: ['KeyP'],
     slower: ['BracketLeft'],
     faster: ['BracketRight'],
+    mute: ['KeyM'],
 };
 
 export const STORAGE_KEY = 'keybindings';
