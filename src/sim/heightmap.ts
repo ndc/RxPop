@@ -1,0 +1,135 @@
+/**
+ * Terrain as a grid of integer corner heights.
+ *
+ * A map of `size × size` tiles has `(size + 1) × (size + 1)` corners.
+ * Height 0 is sea level. Invariant: any two neighbouring corners (including
+ * diagonals) differ by at most 1, so raising a corner pushes up a square
+ * "pyramid" around it and lowering digs a matching pit.
+ */
+
+const NEIGHBOURS: ReadonlyArray<readonly [number, number]> = [
+    [-1, -1], [0, -1], [1, -1],
+    [-1, 0],           [1, 0],
+    [-1, 1],  [0, 1],  [1, 1],
+];
+
+export const DEFAULT_MAX_HEIGHT = 8;
+
+export class Heightmap {
+    /** Number of tiles along each side. */
+    readonly size: number;
+    /** Number of corners along each side (`size + 1`). */
+    readonly corners: number;
+    readonly maxHeight: number;
+    private readonly heights: Uint8Array;
+
+    constructor(size: number, maxHeight = DEFAULT_MAX_HEIGHT) {
+        if (!Number.isInteger(size) || size < 1) {
+            throw new RangeError(`size must be a positive integer, got ${size}`);
+        }
+        this.size = size;
+        this.corners = size + 1;
+        this.maxHeight = maxHeight;
+        this.heights = new Uint8Array(this.corners * this.corners);
+    }
+
+    inBounds(x: number, y: number): boolean {
+        return x >= 0 && y >= 0 && x < this.corners && y < this.corners;
+    }
+
+    get(x: number, y: number): number {
+        this.assertInBounds(x, y);
+        return this.heights[y * this.corners + x];
+    }
+
+    /** Raise one corner by 1, pushing neighbours up as needed. Returns false if nothing changed. */
+    raise(x: number, y: number): boolean {
+        this.assertInBounds(x, y);
+        const h = this.get(x, y);
+        if (h >= this.maxHeight) return false;
+        this.set(x, y, h + 1);
+        this.propagate(x, y, (centre, n) => (n < centre - 1 ? centre - 1 : n));
+        return true;
+    }
+
+    /** Lower one corner by 1, pulling neighbours down as needed. Returns false if nothing changed. */
+    lower(x: number, y: number): boolean {
+        this.assertInBounds(x, y);
+        const h = this.get(x, y);
+        if (h <= 0) return false;
+        this.set(x, y, h - 1);
+        this.propagate(x, y, (centre, n) => (n > centre + 1 ? centre + 1 : n));
+        return true;
+    }
+
+    /**
+     * Breadth-first walk outward from a changed corner. `fix` returns the height a
+     * neighbour must take to satisfy the slope rule against the corner just visited.
+     */
+    private propagate(x: number, y: number, fix: (centre: number, neighbour: number) => number): void {
+        const queue: number[] = [x, y];
+        for (let i = 0; i < queue.length; i += 2) {
+            const cx = queue[i];
+            const cy = queue[i + 1];
+            const centre = this.get(cx, cy);
+            for (const [dx, dy] of NEIGHBOURS) {
+                const nx = cx + dx;
+                const ny = cy + dy;
+                if (!this.inBounds(nx, ny)) continue;
+                const current = this.get(nx, ny);
+                const wanted = fix(centre, current);
+                if (wanted !== current) {
+                    this.set(nx, ny, wanted);
+                    queue.push(nx, ny);
+                }
+            }
+        }
+    }
+
+    private set(x: number, y: number, h: number): void {
+        this.heights[y * this.corners + x] = h;
+    }
+
+    private assertInBounds(x: number, y: number): void {
+        if (!this.inBounds(x, y)) {
+            throw new RangeError(`corner (${x}, ${y}) is outside a ${this.corners}×${this.corners} grid`);
+        }
+    }
+}
+
+/** Small, fast, seedable PRNG returning floats in [0, 1). */
+export function mulberry32(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/**
+ * Build a starting map: random raises scattered around the centre.
+ * The border corners always stay at sea level, so the land is an island.
+ */
+export function generateIsland(size: number, seed: number, maxHeight = DEFAULT_MAX_HEIGHT): Heightmap {
+    const map = new Heightmap(size, maxHeight);
+    const rand = mulberry32(seed);
+    const centre = size / 2;
+    const radius = size * 0.35;
+    const raises = size * size * 0.3;
+
+    for (let i = 0; i < raises; i++) {
+        const angle = rand() * Math.PI * 2;
+        const dist = Math.sqrt(rand()) * radius;
+        const x = Math.round(centre + Math.cos(angle) * dist);
+        const y = Math.round(centre + Math.sin(angle) * dist);
+        if (!map.inBounds(x, y)) continue;
+        // A corner at height h spreads its slope h - 1 corners outward. Only raise
+        // if that slope still ends before the border, so the edge stays at 0.
+        const edgeDist = Math.min(x, y, size - x, size - y);
+        if (map.get(x, y) + 1 < edgeDist) map.raise(x, y);
+    }
+    return map;
+}
