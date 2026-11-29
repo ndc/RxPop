@@ -30,7 +30,7 @@ describe('Heightmap', () => {
 
     it('raising once lifts only that corner', () => {
         const map = new Heightmap(4);
-        expect(map.raise(2, 2)).toBe(true);
+        expect(map.raise(2, 2)).toBe(1);
         expect(map.get(2, 2)).toBe(1);
         expect(map.get(1, 1)).toBe(0);
         expect(map.get(3, 2)).toBe(0);
@@ -67,7 +67,7 @@ describe('Heightmap', () => {
 
     it('never lowers below sea level', () => {
         const map = new Heightmap(4);
-        expect(map.lower(2, 2)).toBe(false);
+        expect(map.lower(2, 2)).toBe(0);
         expect(map.get(2, 2)).toBe(0);
     });
 
@@ -75,7 +75,7 @@ describe('Heightmap', () => {
         const map = new Heightmap(4, 2);
         map.raise(2, 2);
         map.raise(2, 2);
-        expect(map.raise(2, 2)).toBe(false);
+        expect(map.raise(2, 2)).toBe(0);
         expect(map.get(2, 2)).toBe(2);
     });
 
@@ -83,6 +83,39 @@ describe('Heightmap', () => {
         const map = new Heightmap(4);
         expect(() => map.raise(5, 0)).toThrow(RangeError);
         expect(() => map.get(-1, 0)).toThrow(RangeError);
+    });
+
+    it('reports how many corners each edit changed', () => {
+        const map = new Heightmap(8);
+        expect(map.raise(4, 4)).toBe(1); // just the corner
+        expect(map.raise(4, 4)).toBe(9); // corner + ring of 8
+        expect(map.raise(4, 4)).toBe(25); // corner + rings of 8 and 16
+        expect(map.lower(4, 4)).toBe(1); // a dimple: neighbours are already within 1
+    });
+
+    it('change counts match the corners that actually moved', () => {
+        const rand = mulberry32(77);
+        const map = new Heightmap(12);
+        for (let i = 0; i < 500; i++) {
+            const before = map.clone();
+            const x = Math.floor(rand() * map.corners);
+            const y = Math.floor(rand() * map.corners);
+            const count = rand() < 0.6 ? map.raise(x, y) : map.lower(x, y);
+            let moved = 0;
+            for (let cy = 0; cy < map.corners; cy++) {
+                for (let cx = 0; cx < map.corners; cx++) if (map.get(cx, cy) !== before.get(cx, cy)) moved++;
+            }
+            expect(count).toBe(moved);
+        }
+    });
+
+    it('clone is an independent copy', () => {
+        const map = generateIsland(16, 3);
+        const copy = map.clone();
+        expect(copy.get(8, 8)).toBe(map.get(8, 8));
+        copy.raise(8, 8);
+        expect(copy.get(8, 8)).not.toBe(map.get(8, 8));
+        expect(copy.maxHeight).toBe(map.maxHeight);
     });
 
     it('keeps the slope rule after many random edits', () => {

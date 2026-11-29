@@ -42,31 +42,44 @@ export class Heightmap {
         return this.heights[y * this.corners + x];
     }
 
-    /** Raise one corner by 1, pushing neighbours up as needed. Returns false if nothing changed. */
-    raise(x: number, y: number): boolean {
-        this.assertInBounds(x, y);
-        const h = this.get(x, y);
-        if (h >= this.maxHeight) return false;
-        this.set(x, y, h + 1);
-        this.propagate(x, y, (centre, n) => (n < centre - 1 ? centre - 1 : n));
-        return true;
+    /** An independent copy, e.g. to try an edit and see what it would cost. */
+    clone(): Heightmap {
+        const copy = new Heightmap(this.size, this.maxHeight);
+        copy.heights.set(this.heights);
+        return copy;
     }
 
-    /** Lower one corner by 1, pulling neighbours down as needed. Returns false if nothing changed. */
-    lower(x: number, y: number): boolean {
+    /**
+     * Raise one corner by 1, pushing neighbours up as needed.
+     * Returns how many corners changed (0 if already at the top).
+     */
+    raise(x: number, y: number): number {
         this.assertInBounds(x, y);
         const h = this.get(x, y);
-        if (h <= 0) return false;
+        if (h >= this.maxHeight) return 0;
+        this.set(x, y, h + 1);
+        return this.propagate(x, y, (centre, n) => (n < centre - 1 ? centre - 1 : n));
+    }
+
+    /**
+     * Lower one corner by 1, pulling neighbours down as needed.
+     * Returns how many corners changed (0 if already at sea level).
+     */
+    lower(x: number, y: number): number {
+        this.assertInBounds(x, y);
+        const h = this.get(x, y);
+        if (h <= 0) return 0;
         this.set(x, y, h - 1);
-        this.propagate(x, y, (centre, n) => (n > centre + 1 ? centre + 1 : n));
-        return true;
+        return this.propagate(x, y, (centre, n) => (n > centre + 1 ? centre + 1 : n));
     }
 
     /**
      * Breadth-first walk outward from a changed corner. `fix` returns the height a
      * neighbour must take to satisfy the slope rule against the corner just visited.
+     * Returns the number of corners changed, including the starting one. (A corner
+     * moves by exactly one step at most, so none is changed or queued twice.)
      */
-    private propagate(x: number, y: number, fix: (centre: number, neighbour: number) => number): void {
+    private propagate(x: number, y: number, fix: (centre: number, neighbour: number) => number): number {
         const queue: number[] = [x, y];
         for (let i = 0; i < queue.length; i += 2) {
             const cx = queue[i];
@@ -84,6 +97,7 @@ export class Heightmap {
                 }
             }
         }
+        return queue.length / 2;
     }
 
     private set(x: number, y: number, h: number): void {
