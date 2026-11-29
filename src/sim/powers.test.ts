@@ -83,3 +83,24 @@ describe('beacon', () => {
         expect(idle.seeking).toEqual({ tx: 3, ty: 3 });
     });
 });
+
+describe('events', () => {
+    it('a cast power is recorded with its caster', () => {
+        const world = bumpyWorld();
+        world.castPower(RIVAL, 'beacon', 9, 8);
+        expect(world.events).toContainEqual({ kind: 'power', power: 'beacon', tx: 9, ty: 8, tribe: RIVAL });
+    });
+
+    it('a refused cast records nothing', () => {
+        const world = bumpyWorld();
+        world.castPower(RIVAL, 'beacon', 0, 0); // sea
+        expect(world.events).toHaveLength(0);
+    });
+
+    it('a terraform edit is recorded with its tribe; a no-op edit is not', () => {
+        const world = bumpyWorld();
+        world.terraform(6, 6, 'raise', RIVAL);
+        world.terraform(0, 0, 'lower', RIVAL); // already at sea level
+        expect(world.events).toEqual([{ kind: 'terraform', x: 6, y: 6, action: 'raise', tribe: RIVAL }]);
+    });
+});

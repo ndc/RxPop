@@ -302,7 +302,7 @@ describe('events', () => {
         if (e.kind === 'fight') expect(Math.floor(e.x)).toBe(5);
     });
 
-    it('a raid is recorded with its result and attacker', () => {
+    it('a raid is recorded with its result, attacker and defender', () => {
         const map = new Heightmap(16);
         for (const [x, y] of [[7, 7], [8, 7], [7, 8], [8, 8]]) map.raise(x, y);
         const world = new World(map, 1, TWO_HUMANS);
@@ -310,7 +310,9 @@ describe('events', () => {
         world.step();
         world.walkers.push(new Walker(2, 7, 7, 5, RIVAL));
         world.step();
-        expect(world.events).toContainEqual({ kind: 'raid', tx: 7, ty: 7, result: 'captured', attacker: RIVAL });
+        expect(world.events).toContainEqual({
+            kind: 'raid', tx: 7, ty: 7, result: 'captured', attacker: RIVAL, defender: PLAYER,
+        });
     });
 
     it('events only cover the last tick', () => {

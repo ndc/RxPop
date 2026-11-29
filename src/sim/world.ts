@@ -22,11 +22,15 @@ export const WALKER_FADE_TICKS = 150;
 
 /**
  * Something worth showing that happened during the last tick. Positions are in
- * tile coordinates. The renderer turns these into short visual effects.
+ * tile coordinates (terraform: corner coordinates). The renderer turns these
+ * into short visual effects and alerts. Edits and casts made between ticks
+ * (by the player) are recorded too and cleared at the start of the next tick.
  */
 export type GameEvent =
     | { kind: 'fight'; x: number; y: number }
-    | { kind: 'raid'; tx: number; ty: number; result: RaidResult; attacker: TribeId };
+    | { kind: 'raid'; tx: number; ty: number; result: RaidResult; attacker: TribeId; defender: TribeId }
+    | { kind: 'terraform'; x: number; y: number; action: TerraformAction; tribe: TribeId }
+    | { kind: 'power'; power: PowerKind; tx: number; ty: number; tribe: TribeId };
 
 export type Outcome =
     | { over: false }
@@ -164,6 +168,7 @@ export class World {
                 break;
         }
         state.mana -= cost;
+        this.events.push({ kind: 'power', power, tx, ty, tribe });
         return { ok: true, cost };
     }
 
@@ -206,6 +211,7 @@ export class World {
         const cost = terraformCost(this.heightmap, x, y, action);
         if (cost > state.mana) return { ok: false, cost };
         applyTerraform(this.heightmap, x, y, action);
+        if (cost > 0) this.events.push({ kind: 'terraform', x, y, action, tribe });
         state.mana -= cost;
         return { ok: true, cost };
     }
@@ -299,8 +305,9 @@ export class World {
             if (!building || building.tribe === walker.tribe) continue;
             attacked = true;
             const attacker = walker.tribe;
+            const defender = building.tribe;
             const result = raid(walker, building);
-            this.events.push({ kind: 'raid', tx: building.tx, ty: building.ty, result, attacker });
+            this.events.push({ kind: 'raid', tx: building.tx, ty: building.ty, result, attacker, defender });
             if (result === 'razed') {
                 this.setClaim(building, 0);
                 this.buildings.splice(this.buildings.indexOf(building), 1);

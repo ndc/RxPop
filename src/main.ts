@@ -70,7 +70,7 @@ const hud = new Hud();
 const gameOver = new GameOverScreen(() => window.location.reload());
 
 // Dev builds only: expose the world for poking at from the browser console.
-// After editing world.heightmap by hand, call terrain.update(world.heightmap).
+// Edits to world.heightmap show up on the next frame (the mesh follows its version).
 if (import.meta.env.DEV) Object.assign(window, { world, terrain });
 
 // --- Camera --------------------------------------------------------------
@@ -173,7 +173,7 @@ canvas.addEventListener('pointerup', (e) => {
     // Costs mana; refused when there isn't enough.
     const result = world.terraform(corner.x, corner.y, action);
     if (!result.ok) hud.flashNotEnoughMana();
-    if (result.ok && result.cost > 0) terrain.update(heightmap);
+    // The land mesh redraws itself in the frame loop once the heightmap changes.
 });
 
 // --- Powers --------------------------------------------------------------
@@ -208,6 +208,7 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
+let drawnLandVersion = heightmap.version;
 let lastFrame = performance.now();
 renderer.setAnimationLoop((now) => {
     const elapsed = (now - lastFrame) / 1000;
@@ -220,6 +221,11 @@ renderer.setAnimationLoop((now) => {
         if (outcome.over) {
             gameOver.show(outcome, outcome.winner === null ? 0 : world.populationOf(outcome.winner));
         }
+    }
+    // Redraw the land whenever anyone (you, a rival god, a power) has changed it.
+    if (heightmap.version !== drawnLandVersion) {
+        terrain.update(heightmap);
+        drawnLandVersion = heightmap.version;
     }
     walkerView.update(world, simLoop.alpha);
     buildingView.update(world);
