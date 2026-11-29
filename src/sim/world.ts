@@ -17,6 +17,10 @@ export const SETTLE_SPACING = 1;
 /** Ticks a walker can go without a home before losing one of its people (10 ticks = 1 s). */
 export const WALKER_FADE_TICKS = 150;
 
+export type Outcome =
+    | { over: false }
+    | { over: true; winner: TribeId | null };
+
 /**
  * All simulation state in one place. Advanced only by `step()`, one fixed tick
  * at a time, and uses its own seeded random numbers so a game can be replayed
@@ -123,6 +127,19 @@ export class World {
         let total = 0;
         for (const b of this.buildings) total += b.population;
         return total;
+    }
+
+    /**
+     * Whether the game is still on. A tribe is out once it has no people left
+     * (no walkers, no buildings); the game is over when at most one tribe
+     * remains. `winner` is null if the last tribes died together. A world with
+     * a single tribe has no opponent, so it is always still playing.
+     */
+    outcome(): Outcome {
+        if (this.tribes.length < 2) return { over: false };
+        const alive = this.tribes.filter((t) => this.populationOf(t.id) > 0);
+        if (alive.length > 1) return { over: false };
+        return { over: true, winner: alive.length === 1 ? alive[0].id : null };
     }
 
     /** Everyone in one tribe: people in its buildings plus its people out walking. */

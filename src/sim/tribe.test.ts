@@ -142,3 +142,35 @@ describe('starting positions', () => {
         expect(world.spawnWalkersNear(10, PLAYER, 3, 3, 2)).toBe(10);
     });
 });
+
+describe('outcome', () => {
+    it('is still playing while two tribes have people', () => {
+        const world = flatWorld();
+        world.buildings.push(new Building(1, 4, 4, BuildingLevel.Hut, 1, PLAYER));
+        world.walkers.push(new Walker(2, 9, 9, 1, RIVAL));
+        expect(world.outcome()).toEqual({ over: false });
+    });
+
+    it('the last tribe with people wins', () => {
+        const world = flatWorld();
+        world.walkers.push(new Walker(1, 9, 9, 3, RIVAL));
+        expect(world.outcome()).toEqual({ over: true, winner: RIVAL });
+    });
+
+    it('is a draw when every tribe is gone', () => {
+        expect(flatWorld().outcome()).toEqual({ over: true, winner: null });
+    });
+
+    it('a single-tribe world has no opponent and never ends', () => {
+        expect(new World(new Heightmap(8), 1).outcome()).toEqual({ over: false });
+    });
+
+    it('ends when the last enemy walker is beaten', () => {
+        const world = flatWorld();
+        world.walkers.push(new Walker(1, 6, 6, 2, PLAYER));
+        world.step(); // the player settles (and claims land)
+        world.walkers.push(new Walker(2, 6, 6, 1, RIVAL)); // walks into the claim and loses
+        world.step();
+        expect(world.outcome()).toEqual({ over: true, winner: PLAYER });
+    });
+});

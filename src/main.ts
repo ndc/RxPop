@@ -11,6 +11,7 @@ import { createWater } from './render/water';
 import { WalkerView } from './render/walkerView';
 import { BuildingView } from './render/buildingView';
 import { Hud } from './ui/hud';
+import { GameOverScreen } from './ui/gameOver';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 
@@ -55,6 +56,8 @@ const buildingView = new BuildingView();
 scene.add(buildingView.object);
 
 const hud = new Hud();
+// Restarting simply reloads the page: a fresh world with the same seed.
+const gameOver = new GameOverScreen(() => window.location.reload());
 
 // Dev builds only: expose the world for poking at from the browser console.
 // After editing world.heightmap by hand, call terrain.update(world.heightmap).
@@ -161,7 +164,15 @@ let lastFrame = performance.now();
 renderer.setAnimationLoop((now) => {
     const elapsed = (now - lastFrame) / 1000;
     lastFrame = now;
-    simLoop.advance(elapsed); // has its own cap on catch-up ticks
+    // Once one tribe is left the world freezes and the result card is shown;
+    // the camera still works so you can look over the island.
+    if (!gameOver.visible) {
+        simLoop.advance(elapsed); // has its own cap on catch-up ticks
+        const outcome = world.outcome();
+        if (outcome.over) {
+            gameOver.show(outcome, outcome.winner === null ? 0 : world.populationOf(outcome.winner));
+        }
+    }
     walkerView.update(world, simLoop.alpha);
     buildingView.update(world);
     hud.update(world, now);
