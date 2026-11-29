@@ -224,3 +224,22 @@ describe('GodApi in the world', () => {
         expect(god.logs).toEqual(['[1] hello 1']);
     });
 });
+
+describe('event delivery', () => {
+    it('every god hears every event exactly once, including those made by later gods and between ticks', () => {
+        const world = bumpyWorld();
+        const heardByPlayer: string[] = [];
+        const heardByRival: string[] = [];
+        world.god(PLAYER).on('terraform', (e) => heardByPlayer.push(`${e.tribe}@${e.x},${e.y}`));
+        world.god(RIVAL).on('terraform', (e) => heardByRival.push(`${e.tribe}@${e.x},${e.y}`));
+        // The rival acts during its own dispatch, after the player's god has been told.
+        world.god(RIVAL).once('tick', () => world.god(RIVAL).raise(5, 5));
+        world.step();
+        // The player edits between ticks.
+        world.terraform(9, 9, 'raise', PLAYER);
+        world.step();
+        world.step();
+        expect(heardByPlayer).toEqual([`${RIVAL}@5,5`, `${PLAYER}@9,9`]);
+        expect(heardByRival).toEqual([`${RIVAL}@5,5`, `${PLAYER}@9,9`]);
+    });
+});
