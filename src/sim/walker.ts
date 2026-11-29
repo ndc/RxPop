@@ -1,4 +1,5 @@
 import type { Heightmap } from './heightmap';
+import { PLAYER, type TribeId } from './tribe';
 
 /** Tiles per tick. At 10 ticks/s that is one tile per second. */
 export const WALK_SPEED = 0.1;
@@ -63,6 +64,7 @@ export class Walker {
         ty: number,
         /** How many people this walker stands for. They all move into the building it founds. */
         readonly strength = 1,
+        readonly tribe: TribeId = PLAYER,
     ) {
         this.x = this.prevX = tx + 0.5;
         this.y = this.prevY = ty + 0.5;

@@ -1,0 +1,28 @@
+import { STARTING_MANA } from './mana';
+
+/** Index of a tribe in `World.tribes`. */
+export type TribeId = number;
+
+/** The human player's tribe. */
+export const PLAYER: TribeId = 0;
+/** The first computer-controlled rival. */
+export const RIVAL: TribeId = 1;
+
+/**
+ * Who makes a tribe's decisions. An AI names the persona that sets its style of
+ * play (personas are defined with the AI itself).
+ */
+export type Controller =
+    | { kind: 'human' }
+    | { kind: 'ai'; persona: string };
+
+/** Per-tribe state that isn't stored on its walkers and buildings. */
+export class TribeState {
+    /** The tribe's god's power, spent on terraforming. Fractional; show it rounded down. */
+    mana = STARTING_MANA;
+
+    constructor(
+        readonly id: TribeId,
+        readonly controller: Controller,
+    ) {}
+}
