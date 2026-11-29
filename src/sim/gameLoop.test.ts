@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { FixedStepLoop } from './gameLoop';
+import { Heightmap } from './heightmap';
+import { World } from './world';
+
+function counter(tickSeconds = 0.1, maxSteps = 5) {
+    let ticks = 0;
+    const loop = new FixedStepLoop(() => ticks++, tickSeconds, maxSteps);
+    return { loop, ticks: () => ticks };
+}
+
+describe('FixedStepLoop', () => {
+    it('runs one tick per tick length of elapsed time', () => {
+        const { loop, ticks } = counter();
+        expect(loop.advance(0.35)).toBe(3);
+        expect(ticks()).toBe(3);
+    });
+
+    it('carries leftover time into later frames', () => {
+        const { loop, ticks } = counter();
+        for (let i = 0; i < 5; i++) loop.advance(1 / 60); // ~0.083 s: not a whole tick yet
+        expect(ticks()).toBe(0);
+        for (let i = 0; i < 2; i++) loop.advance(1 / 60); // ~0.117 s in total
+        expect(ticks()).toBe(1);
+    });
+
+    it('reports how far it is between ticks', () => {
+        const { loop } = counter();
+        loop.advance(0.125);
+        expect(loop.alpha).toBeCloseTo(0.25);
+    });
+
+    it('caps ticks per frame and drops the backlog', () => {
+        const { loop, ticks } = counter(0.1, 5);
+        expect(loop.advance(10)).toBe(5);
+        expect(loop.alpha).toBeLessThanOrEqual(1);
+        // The dropped time does not come back later as a burst.
+        expect(loop.advance(0)).toBeLessThanOrEqual(1);
+        expect(ticks()).toBeLessThanOrEqual(6);
+    });
+
+    it('ignores negative time', () => {
+        const { loop, ticks } = counter();
+        loop.advance(-1);
+        loop.advance(0.1);
+        expect(ticks()).toBe(1);
+    });
+});
+
+describe('World', () => {
+    it('counts ticks', () => {
+        const world = new World(new Heightmap(4), 1);
+        world.step();
+        world.step();
+        expect(world.tick).toBe(2);
+    });
+
+    it('gives the same random sequence for the same seed', () => {
+        const a = new World(new Heightmap(4), 99);
+        const b = new World(new Heightmap(4), 99);
+        for (let i = 0; i < 10; i++) expect(a.random()).toBe(b.random());
+    });
+});
