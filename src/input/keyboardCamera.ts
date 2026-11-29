@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadKeyMap, type Action } from './keybindings';
+import { type Action, isTyping, loadKeyMap } from './keybindings';
 
 /**
  * Keyboard camera controls on top of OrbitControls. Keys are held, not tapped.
@@ -92,6 +92,7 @@ export class KeyboardCamera {
 
     private onKeyDown(e: KeyboardEvent): void {
         if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
+        if (isTyping(e)) return; // typing in a text field, e.g. the script editor
         const action = this.keyMap.get(e.code);
         if (!action) return;
         e.preventDefault(); // stop arrow keys scrolling the page

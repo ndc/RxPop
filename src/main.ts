@@ -4,6 +4,8 @@ import { generateIsland } from './sim/heightmap';
 import * as rx from 'rxjs';
 import { World } from './sim/world';
 import { startScripts } from './script/host';
+import { PERSONA_SCRIPTS } from './scripts';
+import { ScriptPanel } from './ui/scriptPanel';
 import { type Controller, PLAYER, RIVAL } from './sim/tribe';
 import { findStartPositions } from './sim/startPositions';
 import { FixedStepLoop } from './sim/gameLoop';
@@ -18,7 +20,7 @@ import { GameOverScreen } from './ui/gameOver';
 import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
 import { BeaconView } from './render/beaconView';
 import { AlertFeed, alertsFor } from './ui/alerts';
-import { type Action, loadKeyMap } from './input/keybindings';
+import { type Action, isTyping, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 
@@ -64,6 +66,10 @@ world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
 
 // Computer-controlled tribes are played by god scripts (src/scripts), given RxJS as `rx`.
 startScripts(world, rx);
+
+// You can script your own god too: the panel runs your code alongside your clicks.
+// It starts with the rival's builder script as an example to read and change.
+const scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder);
 
 const walkerView = new WalkerView();
 scene.add(walkerView.object);
@@ -207,7 +213,7 @@ function selectTool(tool: Tool): void {
     canvas.style.cursor = tool === 'shape' ? '' : 'crosshair';
 }
 window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e)) return;
     const action = keyMap.get(e.code);
     const tool = action ? toolForAction(action) : null;
     if (tool) selectTool(tool);
@@ -252,6 +258,7 @@ renderer.setAnimationLoop((now) => {
     beaconView.update(world, now / 1000);
     effects.update(Math.min(elapsed, 0.1));
     alertFeed.update(now);
+    scriptPanel.update(now);
     keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();
     updateHover();
