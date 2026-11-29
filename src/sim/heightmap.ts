@@ -44,6 +44,22 @@ export class Heightmap {
         return this.heights[y * this.corners + x];
     }
 
+    /**
+     * Lower every corner above sea level by one step: the sea rises. The slope
+     * rule still holds (neighbours stay within one step). Returns corners changed.
+     */
+    lowerAll(): number {
+        let changed = 0;
+        for (let i = 0; i < this.heights.length; i++) {
+            if (this.heights[i] > 0) {
+                this.heights[i]--;
+                changed++;
+            }
+        }
+        if (changed > 0) this.changes++;
+        return changed;
+    }
+
     /** An independent copy, e.g. to try an edit and see what it would cost. */
     clone(): Heightmap {
         const copy = new Heightmap(this.size, this.maxHeight);

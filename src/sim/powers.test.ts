@@ -263,3 +263,63 @@ describe('swamp', () => {
         expect(world.swampVersion).not.toBe(version);
     });
 });
+
+describe('flood', () => {
+    /**
+     * Two plateaus on a 24-tile map: a low one at height 1 (tiles 2..7) and a
+     * high one at height 3 (tiles 13..20). A walker settles a building on each.
+     */
+    function twoPlateaus(): World {
+        const map = new Heightmap(24);
+        for (let y = 2; y <= 8; y++) for (let x = 2; x <= 8; x++) map.raise(x, y);
+        for (let i = 0; i < 3; i++) for (let y = 13; y <= 21; y++) for (let x = 13; x <= 21; x++) map.raise(x, y);
+        const world = new World(map, 1, TWO_HUMANS);
+        world.walkers.push(new Walker(1, 5, 5, 3, RIVAL), new Walker(2, 17, 17, 3, PLAYER));
+        world.step();
+        expect(world.buildings).toHaveLength(2);
+        world.mana = 500;
+        return world;
+    }
+
+    it(`costs ${POWER_COSTS.flood} mana and is refused when unaffordable`, () => {
+        const world = twoPlateaus();
+        world.mana = POWER_COSTS.flood - 1;
+        expect(world.castPower(PLAYER, 'flood', 10, 10)).toEqual({ ok: false, cost: 0, reason: 'mana' });
+        world.mana = 500;
+        expect(world.castPower(PLAYER, 'flood', 10, 10)).toEqual({ ok: true, cost: POWER_COSTS.flood });
+    });
+
+    it('lowers every corner above sea level by one, keeping the slope rule', () => {
+        const world = twoPlateaus();
+        const before = world.heightmap.clone();
+        world.castPower(PLAYER, 'flood', 10, 10);
+        const m = world.heightmap;
+        for (let y = 0; y < m.corners; y++) {
+            for (let x = 0; x < m.corners; x++) {
+                expect(m.get(x, y)).toBe(Math.max(0, before.get(x, y) - 1));
+                if (m.inBounds(x + 1, y)) expect(Math.abs(m.get(x, y) - m.get(x + 1, y))).toBeLessThanOrEqual(1);
+                if (m.inBounds(x, y + 1)) expect(Math.abs(m.get(x, y) - m.get(x, y + 1))).toBeLessThanOrEqual(1);
+            }
+        }
+    });
+
+    it('drowns low settlements and spares high ones', () => {
+        const world = twoPlateaus();
+        const low = world.buildings.find((b) => b.tribe === RIVAL)!;
+        const high = world.buildings.find((b) => b.tribe === PLAYER)!;
+        world.castPower(PLAYER, 'flood', 10, 10);
+        world.step();
+        expect(world.buildings).not.toContain(low);
+        expect(world.populationOf(RIVAL)).toBe(0); // the people drowned with it
+        expect(world.buildings).toContain(high);
+        expect(high.level).toBe(4); // still on flat land, one step lower
+    });
+
+    it('hurts everyone, the caster too', () => {
+        const world = twoPlateaus();
+        world.tribes[RIVAL].mana = 500;
+        expect(world.castPower(RIVAL, 'flood', 5, 5).ok).toBe(true); // the rival floods its own low land
+        world.step();
+        expect(world.populationOf(RIVAL)).toBe(0);
+    });
+});

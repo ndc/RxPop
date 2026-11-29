@@ -199,6 +199,13 @@ export class World {
             case 'swamp':
                 if (this.makeSwamp(tx, ty) === 0) return { ok: false, cost: 0, reason: 'target' };
                 break;
+            case 'flood':
+                // Affects the whole island; (tx, ty) is only where the god pointed.
+                if (tx < 0 || ty < 0 || tx >= this.heightmap.size || ty >= this.heightmap.size) {
+                    return { ok: false, cost: 0, reason: 'target' };
+                }
+                this.heightmap.lowerAll();
+                break;
             case 'earthquake':
                 if (tx < 0 || ty < 0 || tx >= this.heightmap.size || ty >= this.heightmap.size) {
                     return { ok: false, cost: 0, reason: 'target' };

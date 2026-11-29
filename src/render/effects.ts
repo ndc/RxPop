@@ -6,6 +6,7 @@ import { tribeColour } from './paint';
 import { PLAYER, type TribeId } from '../sim/tribe';
 
 const DUST = 0x9a8466;
+const WATER = 0x6fb7ff;
 
 /** Never keep more than this many effects alive; the oldest go first. */
 const MAX_EFFECTS = 80;
@@ -74,6 +75,14 @@ export class EffectsView {
             case 'power': {
                 const x = e.tx + 0.5;
                 const y = e.ty + 0.5;
+                if (e.power === 'flood') {
+                    // Shown for everyone: great rings of water rolling out across the island.
+                    const reach = world.heightmap.size * 0.7;
+                    this.spawn(world, x, y, this.ring, WATER, 1, reach, 2.4, 0.9, 0.3);
+                    this.spawn(world, x, y, this.ring, WATER, 0.5, reach * 0.6, 2.0, 0.8, 0.3);
+                    this.spawn(world, x, y, this.puff, 0xd8eeff, 0.6, 2.5, 1.2, 0.8, 0.4);
+                    break;
+                }
                 if (e.power === 'earthquake') {
                     // Shown for everyone, even the caster: rolling dust rings and a cloud.
                     this.spawn(world, x, y, this.ring, DUST, 0.5, 4.5, 1.2, 0.9, 0.15);
