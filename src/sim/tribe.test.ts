@@ -84,13 +84,13 @@ describe('tribes', () => {
         expect(() => world.terraform(4, 4, 'raise', 3)).toThrow(RangeError);
     });
 
-    it('one tribe\'s claim blocks the other tribe from building there', () => {
+    it('one tribe\'s claim blocks the other tribe from building next to it', () => {
         const world = flatWorld();
         world.walkers.push(new Walker(1, 6, 6, 1, PLAYER));
-        world.step();
-        const claimed = world.buildings[0];
-        world.walkers.push(new Walker(2, claimed.tx, claimed.ty, 1, RIVAL));
-        world.walkers[0].settleDelay = 0;
+        world.step(); // a castle claiming 4..8
+        // (9,6) is just outside the claim but inside the gap a new building needs.
+        // (A walker inside the claim would attack the building instead.)
+        world.walkers.push(new Walker(2, 9, 6, 1, RIVAL));
         world.step();
         expect(world.buildings).toHaveLength(1);
         expect(world.buildings[0].tribe).toBe(PLAYER);

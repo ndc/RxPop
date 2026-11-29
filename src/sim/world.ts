@@ -8,7 +8,7 @@ import {
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
 import { AiGod, getPersona } from './ai';
-import { resolveWalkerFights } from './combat';
+import { raid, resolveWalkerFights } from './combat';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
@@ -97,6 +97,7 @@ export class World {
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
         this.removeLostWalkers();
         this.fightWalkers();
+        this.raidBuildings();
         this.settleWalkers();
         this.updateBuildings();
         for (const tribe of this.tribes) {
@@ -224,6 +225,30 @@ export class World {
         if (survivors.length === this.walkers.length) return;
         this.walkers.length = 0;
         this.walkers.push(...survivors);
+    }
+
+    /**
+     * A walker standing on a tile claimed by an enemy building attacks that
+     * building (see `raid`). The walker is used up either way; a building left
+     * with nobody inside is removed.
+     */
+    private raidBuildings(): void {
+        let attacked = false;
+        for (const walker of this.walkers) {
+            const id = this.claimAt(walker.tileX, walker.tileY);
+            if (id === 0) continue;
+            const building = this.buildings.find((b) => b.id === id);
+            if (!building || building.tribe === walker.tribe) continue;
+            attacked = true;
+            if (raid(walker, building) === 'razed') {
+                this.setClaim(building, 0);
+                this.buildings.splice(this.buildings.indexOf(building), 1);
+            }
+        }
+        if (!attacked) return;
+        let kept = 0;
+        for (const walker of this.walkers) if (walker.strength > 0) this.walkers[kept++] = walker;
+        this.walkers.length = kept;
     }
 
     /** Remove walkers that drowned or faded away (see WALKER_FADE_TICKS). */

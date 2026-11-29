@@ -1,4 +1,26 @@
 import type { Walker } from './walker';
+import type { Building } from './building';
+
+export type RaidResult = 'captured' | 'repelled' | 'razed';
+
+/**
+ * A walker attacks an enemy building. The walker is always used up.
+ * - stronger than the people inside: the building is captured; it changes
+ *   tribe and the surviving attackers move in
+ * - weaker: the building loses as many people as the walker had
+ * - equal: everyone dies and the building is left empty (razed)
+ */
+export function raid(walker: Walker, building: Building): RaidResult {
+    const attackers = walker.strength;
+    walker.strength = 0;
+    if (attackers > building.population) {
+        building.population = attackers - building.population;
+        building.tribe = walker.tribe;
+        return 'captured';
+    }
+    building.population -= attackers;
+    return building.population > 0 ? 'repelled' : 'razed';
+}
 
 /** Enemy walkers closer than this (in tiles) fight. */
 export const FIGHT_DISTANCE = 0.5;
