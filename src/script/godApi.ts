@@ -68,15 +68,25 @@ export interface GodEvents {
 export class GodApi {
     private readonly emitter: GodEmitter<GodEvents>;
     private actionsLeft = ACTIONS_PER_TICK;
+    private errorHandler: ((error: unknown, event: keyof GodEvents) => void) | null = null;
     /** Lines written with `log`; the script panel shows them. */
     readonly logs: string[] = [];
 
     constructor(
         private readonly world: World,
         readonly tribe: TribeId,
-        onError?: (error: unknown, event: keyof GodEvents) => void,
     ) {
-        this.emitter = new GodEmitter<GodEvents>(onError);
+        // A failing handler never breaks the game: the error goes to the error
+        // handler (the script host), or to the log if there is none.
+        this.emitter = new GodEmitter<GodEvents>((error, event) => {
+            if (this.errorHandler) this.errorHandler(error, event);
+            else this.log(`error in ${String(event)} handler: ${describeError(error)}`);
+        });
+    }
+
+    /** Where handler errors go (set by the script host). */
+    onError(handler: ((error: unknown, event: keyof GodEvents) => void) | null): void {
+        this.errorHandler = handler;
     }
 
     // --- Events -------------------------------------------------------------
@@ -209,6 +219,11 @@ export class GodApi {
         // and 0 for a corner off the map.
         return { ok: false, cost: 0, reason: result.cost > 0 ? 'mana' : 'target' };
     }
+}
+
+/** A short one-line description of something thrown. */
+export function describeError(error: unknown): string {
+    return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
 function buildingInfo(b: World['buildings'][number]): BuildingInfo {

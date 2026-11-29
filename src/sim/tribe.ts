@@ -10,11 +10,13 @@ export const RIVAL: TribeId = 1;
 
 /**
  * Who makes a tribe's decisions. An AI names the persona that sets its style of
- * play (personas are defined with the AI itself).
+ * play (personas are defined with the AI itself). A script tribe is played by
+ * JavaScript `source` run by the script host (src/script/host.ts).
  */
 export type Controller =
     | { kind: 'human' }
-    | { kind: 'ai'; persona: string };
+    | { kind: 'ai'; persona: string }
+    | { kind: 'script'; source: string };
 
 /** Per-tribe state that isn't stored on its walkers and buildings. */
 export class TribeState {
