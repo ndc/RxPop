@@ -24,6 +24,36 @@ export function raid(walker: Walker, building: Building): RaidResult {
 
 /** Enemy walkers closer than this (in tiles) fight. */
 export const FIGHT_DISTANCE = 0.5;
+/** A walker homeless for this many ticks (10 ticks = 1 s) goes raiding. */
+export const RAID_AFTER_TICKS = 50;
+/** Raiders only go after enemy buildings at most this many tiles away. */
+export const RAID_RANGE = 12;
+/** How often (in ticks) raiders re-pick their target. */
+export const RAID_RETARGET_TICKS = 10;
+
+/**
+ * Point every walker that has been homeless for RAID_AFTER_TICKS at the
+ * nearest enemy building within RAID_RANGE (measured in tiles, diagonals
+ * counting as one). Walkers with no enemy in range, or not yet raiding,
+ * stop seeking and wander. Ties go to the first building in the list.
+ */
+export function chooseRaidTargets(walkers: Walker[], buildings: Building[]): void {
+    for (const w of walkers) {
+        if (w.homelessTicks < RAID_AFTER_TICKS) continue;
+        let target: Building | null = null;
+        let best = RAID_RANGE + 1;
+        for (const b of buildings) {
+            if (b.tribe === w.tribe) continue;
+            const d = Math.max(Math.abs(b.tx - w.tileX), Math.abs(b.ty - w.tileY));
+            if (d < best) {
+                best = d;
+                target = b;
+            }
+        }
+        if (target) w.seek(target.tx, target.ty);
+        else w.stopSeeking();
+    }
+}
 
 /**
  * Two walkers fight: the stronger survives, weakened by the loser's strength;

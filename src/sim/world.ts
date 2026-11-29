@@ -8,7 +8,7 @@ import {
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
 import { AiGod, getPersona } from './ai';
-import { raid, resolveWalkerFights } from './combat';
+import { RAID_RETARGET_TICKS, chooseRaidTargets, raid, resolveWalkerFights } from './combat';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
@@ -94,6 +94,7 @@ export class World {
     step(): void {
         this.tick++;
         for (const ai of this.ais) ai.step(this);
+        if (this.tick % RAID_RETARGET_TICKS === 0) chooseRaidTargets(this.walkers, this.buildings);
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
         this.removeLostWalkers();
         this.fightWalkers();

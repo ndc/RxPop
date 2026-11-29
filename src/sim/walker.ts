@@ -59,6 +59,8 @@ export class Walker {
     settleDelay = 0;
     /** Ticks spent walking without a home; see WALKER_FADE_TICKS. */
     homelessTicks = 0;
+    /** Tile it is heading for (see `seek`), or null while it wanders. */
+    private goal: { tx: number; ty: number } | null = null;
 
     constructor(
         readonly id: number,
@@ -114,9 +116,26 @@ export class Walker {
         this.chooseNextTile(map, random);
     }
 
+    /** Head for tile (tx, ty) instead of wandering, until it is reached or `stopSeeking` is called. */
+    seek(tx: number, ty: number): void {
+        this.goal = { tx, ty };
+    }
+
+    stopSeeking(): void {
+        this.goal = null;
+    }
+
+    /** The tile this walker is heading for, or null while it wanders. */
+    get seeking(): { readonly tx: number; readonly ty: number } | null {
+        return this.goal;
+    }
+
     private chooseNextTile(map: Heightmap, random: () => number): void {
         const tx = this.targetTx;
         const ty = this.targetTy;
+
+        if (this.goal && tx === this.goal.tx && ty === this.goal.ty) this.goal = null; // arrived
+        if (this.goal && this.stepTowardsGoal(map, random, this.goal)) return;
 
         if (random() < PAUSE_CHANCE) {
             this.waitTicks = 1 + Math.floor(random() * MAX_PAUSE_TICKS);
@@ -145,4 +164,64 @@ export class Walker {
         this.targetTx = tx + dx;
         this.targetTy = ty + dy;
     }
+
+    /**
+     * Take the first step of a shortest land route to the goal. Returns false
+     * (and forgets the goal) if no route exists, e.g. it is on another island,
+     * so the walker goes back to wandering.
+     */
+    private stepTowardsGoal(map: Heightmap, random: () => number, goal: { tx: number; ty: number }): boolean {
+        const step = firstStepTowards(map, this.targetTx, this.targetTy, goal.tx, goal.ty, random);
+        if (!step) {
+            this.goal = null;
+            return false;
+        }
+        const [dx, dy] = step;
+        this.headingX = dx;
+        this.headingY = dy;
+        this.targetTx += dx;
+        this.targetTy += dy;
+        return true;
+    }
+}
+
+/**
+ * Breadth-first search over land tiles (same moves a walker can make) from the
+ * goal outwards until it reaches (fx, fy). Returns the direction of the first
+ * step along a shortest route, picking at random among equally short ones, or
+ * null if the goal can't be reached.
+ */
+function firstStepTowards(
+    map: Heightmap, fx: number, fy: number, gx: number, gy: number, random: () => number,
+): readonly [number, number] | null {
+    if (!isLandTile(map, gx, gy)) return null;
+    const size = map.size;
+    const dist = new Int32Array(size * size).fill(-1);
+    const queue = new Int32Array(size * size);
+    let head = 0;
+    let tail = 0;
+    dist[gy * size + gx] = 0;
+    queue[tail++] = gy * size + gx;
+
+    const from = fy * size + fx;
+    while (head < tail && dist[from] < 0) {
+        const i = queue[head++];
+        const x = i % size;
+        const y = (i - x) / size;
+        for (const [dx, dy] of DIRECTIONS) {
+            // Moves are symmetric, so stepping back from (x,y) to a neighbour is
+            // allowed exactly when the neighbour could step to (x,y).
+            if (!canStep(map, x, y, dx, dy)) continue;
+            const j = (y + dy) * size + (x + dx);
+            if (dist[j] >= 0) continue;
+            dist[j] = dist[i] + 1;
+            queue[tail++] = j;
+        }
+    }
+    if (dist[from] < 0) return null;
+    if (dist[from] === 0) return null; // already there
+
+    const options = DIRECTIONS.filter(([dx, dy]) =>
+        canStep(map, fx, fy, dx, dy) && dist[(fy + dy) * size + (fx + dx)] === dist[from] - 1);
+    return options[Math.floor(random() * options.length)];
 }
