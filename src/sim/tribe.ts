@@ -20,6 +20,8 @@ export type Controller =
 export class TribeState {
     /** The tribe's god's power, spent on terraforming. Fractional; show it rounded down. */
     mana = STARTING_MANA;
+    /** Tile the tribe's walkers gather at (see the Beacon power), or null. */
+    beacon: { tx: number; ty: number } | null = null;
 
     constructor(
         readonly id: TribeId,

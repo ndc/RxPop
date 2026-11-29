@@ -8,6 +8,7 @@ import {
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
 import { AiGod, getPersona } from './ai';
+import { type CastResult, POWER_COSTS, type PowerKind, pullToBeacons } from './powers';
 import {
     RAID_RETARGET_TICKS, type RaidResult, chooseRaidTargets, raid, resolveWalkerFights,
 } from './combat';
@@ -111,7 +112,10 @@ export class World {
         this.tick++;
         this.events.length = 0;
         for (const ai of this.ais) ai.step(this);
-        if (this.tick % RAID_RETARGET_TICKS === 0) chooseRaidTargets(this.walkers, this.buildings);
+        if (this.tick % RAID_RETARGET_TICKS === 0) {
+            chooseRaidTargets(this.walkers, this.buildings);
+            pullToBeacons(this.walkers, this.tribes);
+        }
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
         this.removeLostWalkers();
         this.fightWalkers();
@@ -140,6 +144,27 @@ export class World {
         let total = 0;
         for (const b of this.buildings) total += b.population;
         return total;
+    }
+
+    /**
+     * Cast a divine power for `tribe` at tile (tx, ty), paying its fixed mana
+     * cost. Refused, with nothing charged, if the tribe can't afford it or the
+     * target isn't valid for that power.
+     */
+    castPower(tribe: TribeId, power: PowerKind, tx: number, ty: number): CastResult {
+        const state = this.tribes[tribe];
+        if (!state) throw new RangeError(`no tribe ${tribe}`);
+        const cost = POWER_COSTS[power];
+        if (cost > state.mana) return { ok: false, cost: 0, reason: 'mana' };
+
+        switch (power) {
+            case 'beacon':
+                if (!isLandTile(this.heightmap, tx, ty)) return { ok: false, cost: 0, reason: 'target' };
+                state.beacon = { tx, ty };
+                break;
+        }
+        state.mana -= cost;
+        return { ok: true, cost };
     }
 
     /**
