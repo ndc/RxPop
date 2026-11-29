@@ -54,8 +54,16 @@ export class Walker {
     private headingX = 0;
     private headingY = 0;
     private waitTicks = 0;
+    /** Ticks left before this walker may settle; lets new walkers move away from home first. */
+    settleDelay = 0;
 
-    constructor(readonly id: number, tx: number, ty: number) {
+    constructor(
+        readonly id: number,
+        tx: number,
+        ty: number,
+        /** How many people this walker stands for. They all move into the building it founds. */
+        readonly strength = 1,
+    ) {
         this.x = this.prevX = tx + 0.5;
         this.y = this.prevY = ty + 0.5;
         this.targetTx = tx;
