@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { generateIsland } from './sim/heightmap';
 import { World } from './sim/world';
 import { FixedStepLoop } from './sim/gameLoop';
+import { terraformCost } from './sim/mana';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
 import { WalkerView } from './render/walkerView';
@@ -94,13 +95,30 @@ canvas.addEventListener('pointerdown', (e) => {
     press = { x: e.clientX, y: e.clientY, button: e.button };
 });
 
+// Where the mouse is over the map, or null. The hovered corner and its costs
+// are refreshed every frame, since the camera, land and mana all change.
+let cursor: { x: number; y: number } | null = null;
+
 canvas.addEventListener('pointermove', (e) => {
-    marker.show(heightmap, picker.pick(e.clientX, e.clientY));
+    cursor = { x: e.clientX, y: e.clientY };
 });
 
 canvas.addEventListener('pointerleave', () => {
-    marker.show(heightmap, null);
+    cursor = null;
 });
+
+function updateHover(): void {
+    const corner = cursor ? picker.pick(cursor.x, cursor.y) : null;
+    if (!corner || !cursor) {
+        marker.show(heightmap, null);
+        return;
+    }
+    marker.show(heightmap, corner, {
+        raise: terraformCost(heightmap, corner.x, corner.y, 'raise'),
+        lower: terraformCost(heightmap, corner.x, corner.y, 'lower'),
+        mana: world.mana,
+    }, cursor);
+}
 
 canvas.addEventListener('pointerup', (e) => {
     const start = press;
@@ -115,10 +133,7 @@ canvas.addEventListener('pointerup', (e) => {
     // Costs mana; refused when there isn't enough.
     const result = world.terraform(corner.x, corner.y, action);
     if (!result.ok) hud.flashNotEnoughMana();
-    if (result.ok && result.cost > 0) {
-        terrain.update(heightmap);
-        marker.show(heightmap, corner);
-    }
+    if (result.ok && result.cost > 0) terrain.update(heightmap);
 });
 
 function resize(): void {
@@ -141,5 +156,6 @@ renderer.setAnimationLoop((now) => {
     hud.update(world, now);
     keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();
+    updateHover();
     renderer.render(scene, camera);
 });
