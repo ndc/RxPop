@@ -13,6 +13,9 @@ import { BuildingView } from './render/buildingView';
 import { EffectsView } from './render/effects';
 import { Hud } from './ui/hud';
 import { GameOverScreen } from './ui/gameOver';
+import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
+import { BeaconView } from './render/beaconView';
+import { type Action, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 
@@ -147,6 +150,22 @@ canvas.addEventListener('pointerup', (e) => {
     if (!start || start.button !== e.button) return;
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_MAX_MOVE_PX) return; // was a drag
 
+    // With a power selected: left click casts it on the tile under the cursor,
+    // right click puts the power away.
+    const tool = powerBar.selected;
+    if (tool !== 'shape') {
+        if (e.button === 2) {
+            selectTool('shape');
+            return;
+        }
+        const tile = e.button === 0 ? picker.pickTile(e.clientX, e.clientY) : null;
+        if (!tile) return;
+        const cast = world.castPower(PLAYER, tool, tile.x, tile.y);
+        if (cast.ok) selectTool('shape'); // one cast per selection, so mana isn't spent by accident
+        else if (cast.reason === 'mana') hud.flashNotEnoughMana();
+        return;
+    }
+
     const corner = picker.pick(e.clientX, e.clientY);
     if (!corner) return;
     const action = e.button === 0 ? 'raise' : e.button === 2 ? 'lower' : null;
@@ -156,6 +175,28 @@ canvas.addEventListener('pointerup', (e) => {
     if (!result.ok) hud.flashNotEnoughMana();
     if (result.ok && result.cost > 0) terrain.update(heightmap);
 });
+
+// --- Powers --------------------------------------------------------------
+// Pick a tool with the bar or its key (1 shape, 2 beacon, ...; Esc back to shaping).
+const keyMap = loadKeyMap();
+const keyLabel = (action: Action): string => {
+    const code = [...keyMap].find(([, a]) => a === action)?.[0] ?? '';
+    return code.replace(/^Digit|^Key/, '').replace('Escape', 'Esc') || '—';
+};
+const powerBar = new PowerBar((tool) => selectTool(tool), keyLabel);
+function selectTool(tool: Tool): void {
+    powerBar.select(tool);
+    canvas.style.cursor = tool === 'shape' ? '' : 'crosshair';
+}
+window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const action = keyMap.get(e.code);
+    const tool = action ? toolForAction(action) : null;
+    if (tool) selectTool(tool);
+});
+
+const beaconView = new BeaconView();
+scene.add(beaconView.object);
 
 function resize(): void {
     const w = canvas.clientWidth;
@@ -183,6 +224,8 @@ renderer.setAnimationLoop((now) => {
     walkerView.update(world, simLoop.alpha);
     buildingView.update(world);
     hud.update(world, now);
+    powerBar.updateAffordable(world.mana);
+    beaconView.update(world, now / 1000);
     effects.update(Math.min(elapsed, 0.1));
     keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();

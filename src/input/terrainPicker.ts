@@ -19,8 +19,28 @@ export class TerrainPicker {
         private readonly map: Heightmap,
     ) {}
 
+    /** The tile under (clientX, clientY), as { x, y } tile coordinates, or null for a miss. */
+    pickTile(clientX: number, clientY: number): Corner | null {
+        const point = this.hitPoint(clientX, clientY);
+        if (!point) return null;
+        const half = this.map.size / 2;
+        return {
+            x: THREE.MathUtils.clamp(Math.floor(point.x + half), 0, this.map.size - 1),
+            y: THREE.MathUtils.clamp(Math.floor(point.z + half), 0, this.map.size - 1),
+        };
+    }
+
     /** The corner nearest to where the ray from (clientX, clientY) hits the land, or null for a miss. */
     pick(clientX: number, clientY: number): Corner | null {
+        const point = this.hitPoint(clientX, clientY);
+        if (!point) return null;
+        const half = this.map.size / 2;
+        const x = THREE.MathUtils.clamp(Math.round(point.x + half), 0, this.map.size);
+        const y = THREE.MathUtils.clamp(Math.round(point.z + half), 0, this.map.size);
+        return { x, y };
+    }
+
+    private hitPoint(clientX: number, clientY: number): THREE.Vector3 | null {
         const rect = this.canvas.getBoundingClientRect();
         this.ndc.set(
             ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -29,12 +49,7 @@ export class TerrainPicker {
         this.raycaster.setFromCamera(this.ndc, this.camera);
 
         const hit = this.raycaster.intersectObject(this.terrain, false)[0];
-        if (!hit) return null;
-
-        const half = this.map.size / 2;
-        const x = THREE.MathUtils.clamp(Math.round(hit.point.x + half), 0, this.map.size);
-        const y = THREE.MathUtils.clamp(Math.round(hit.point.z + half), 0, this.map.size);
-        return { x, y };
+        return hit ? hit.point : null;
     }
 }
 
