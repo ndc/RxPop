@@ -22,6 +22,9 @@ import { AlertFeed, alertsFor } from './ui/alerts';
 import { ScriptPanel } from './ui/scriptPanel';
 import { Minimap } from './ui/minimap';
 import { Sfx } from './audio/sfx';
+import type { WorldSnapshot } from './sim/snapshot';
+import { SaveSlots } from './save/slots';
+import { SaveDialog } from './ui/saveDialog';
 import type { GameEvent } from './sim/world';
 import { type Action, isTyping, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
@@ -36,6 +39,8 @@ export interface GameOptions {
     rivalPersona: string;
     /** Called when the player asks to play again from the result card. */
     onPlayAgain: () => void;
+    /** Carry on a saved game instead of starting a new island (scripts restart). */
+    snapshot?: WorldSnapshot;
 }
 
 const STARTING_WALKERS = 10;
@@ -78,6 +83,7 @@ export class Game {
     private readonly gameOver: GameOverScreen;
     private readonly minimap: Minimap;
     private readonly sfx = new Sfx();
+    private readonly saveDialog: SaveDialog;
 
     private press: { x: number; y: number; button: number } | null = null;
     /** Where the mouse is over the map, or null. */
@@ -104,8 +110,9 @@ export class Game {
         this.scene.add(sun);
 
         // --- World -------------------------------------------------------------
+        // A new island from the seed, or a saved game carried on exactly where it was.
         const tribes: Controller[] = [{ kind: 'human' }, { kind: 'ai', persona: options.rivalPersona }];
-        this.world = new World(generateIsland(mapSize, seed), seed, tribes);
+        this.world = options.snapshot ? World.fromSnapshot(options.snapshot) : new World(generateIsland(mapSize, seed), seed, tribes);
         const world = this.world;
         this.terrain = new TerrainMesh(world.heightmap);
         this.scene.add(this.terrain.mesh, createWater(mapSize, SEABED_COLOUR));
@@ -113,12 +120,20 @@ export class Game {
         this.drawnLandVersion = world.heightmap.version;
         this.drawnSwampVersion = world.swampVersion;
 
-        // Each tribe starts as a cluster of walkers at opposite ends of the island.
-        const starts = findStartPositions(world.heightmap);
-        if (!starts) throw new Error('the island is too small for two tribes');
-        const [playerStart, rivalStart] = starts;
-        world.spawnWalkersNear(STARTING_WALKERS, PLAYER, playerStart.tx, playerStart.ty);
-        world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
+        // A new game: each tribe starts as a cluster of walkers at opposite ends of the island.
+        // The camera starts on the player's people.
+        let home = { tx: mapSize / 2, ty: mapSize / 2 };
+        if (!options.snapshot) {
+            const starts = findStartPositions(world.heightmap);
+            if (!starts) throw new Error('the island is too small for two tribes');
+            const [playerStart, rivalStart] = starts;
+            world.spawnWalkersNear(STARTING_WALKERS, PLAYER, playerStart.tx, playerStart.ty);
+            world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
+            home = playerStart;
+        } else {
+            const mine = world.buildings.find((b) => b.tribe === PLAYER) ?? world.walkers.find((w) => w.tribe === PLAYER);
+            if (mine) home = 'tx' in mine ? { tx: mine.tx, ty: mine.ty } : { tx: mine.tileX, ty: mine.tileY };
+        }
 
         // Computer-controlled tribes are played by god scripts (src/scripts), given RxJS as `rx`.
         this.scriptHosts = startScripts(world, rx);
@@ -134,7 +149,7 @@ export class Game {
 
         // --- Camera --------------------------------------------------------------
         // Start looking at the player's own people (Home returns here).
-        const lookAt = this.tileCentre(playerStart.tx, playerStart.ty);
+        const lookAt = this.tileCentre(home.tx, home.ty);
         this.camera.position.copy(lookAt).add(new THREE.Vector3(0, 18, 18));
         this.controls = new OrbitControls(this.camera, canvas);
         this.controls.target.copy(lookAt);
@@ -159,6 +174,7 @@ export class Game {
             slower: () => this.changeSpeed(-1),
             faster: () => this.changeSpeed(1),
             toggleMute: () => this.toggleMute(),
+            openSave: () => this.saveDialog.open(),
         });
         this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
@@ -166,6 +182,7 @@ export class Game {
         this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, leftColumn);
         this.gameOver = new GameOverScreen(() => options.onPlayAgain(), this.ui);
         this.minimap = new Minimap(mapSize, (tx, ty) => this.focusOn(tx, ty), this.ui);
+        this.saveDialog = new SaveDialog((slot) => this.save(slot), new SaveSlots(), this.ui);
         const keyMap = loadKeyMap();
         const keyLabel = (action: Action): string => {
             const code = [...keyMap].find(([, a]) => a === action)?.[0] ?? '';
@@ -232,6 +249,12 @@ export class Game {
             if (Array.isArray(material)) material.forEach((m) => m.dispose());
             else material?.dispose();
         });
+    }
+
+    /** Save this game into a slot. Returns false if it couldn't be written. */
+    save(slot: number, slots = new SaveSlots()): boolean {
+        const { mapSize, seed, rivalPersona } = this.options;
+        return slots.save(slot, { mapSize, seed, rivalPersona }, this.world.snapshot());
     }
 
     /** The current result, for the menu or tests. */

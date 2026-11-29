@@ -125,7 +125,8 @@
       .hud-caption { margin-top: 6px; font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
 
       .menu {
-        position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+        position: fixed; inset: 0; display: grid; place-items: safe center; padding: 16px;
+        overflow-y: auto; /* scroll on short screens instead of cutting the card off */
         background: radial-gradient(circle at 50% 40%, #1d3b5a, #0b1622 70%);
         font-family: system-ui, sans-serif; color: #eef3f8;
       }
@@ -153,9 +154,32 @@
       }
       .menu-start:hover { background: #4d80ea; }
 
+      .menu-saves { display: grid; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+      .menu-saves[hidden] { display: none; }
+      .menu-saves-title { font-size: 12px; font-weight: 600; opacity: 0.9; }
+      .menu-load, .save-slot {
+        display: grid; gap: 2px; padding: 8px 10px; border: 1px solid #2c3a4c; border-radius: 6px; cursor: pointer;
+        background: #101a26; color: #eef3f8; text-align: left; font: 13px system-ui, sans-serif;
+      }
+      .menu-load:hover, .save-slot:hover { background: #1a2738; }
+      .menu-load span, .save-slot span { font-size: 11px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+
+      .save-dialog {
+        position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+        background: rgba(6, 12, 20, 0.45); font-family: system-ui, sans-serif; color: #eef3f8;
+        z-index: 10; /* above the power bar and minimap */
+      }
+      .save-dialog[hidden] { display: none; }
+      .save-card { display: grid; gap: 8px; width: 300px; max-width: 100%; padding: 16px; border-radius: 10px; background: rgba(12, 22, 34, 0.95); }
+      .save-head { display: flex; justify-content: space-between; align-items: center; }
+      .save-close { border: 0; background: none; color: #eef3f8; cursor: pointer; font-size: 14px; }
+      .save-list { display: grid; gap: 6px; }
+      .save-status { min-height: 16px; font-size: 12px; opacity: 0.85; }
+
       .game-over {
         position: fixed; inset: 0; display: grid; place-items: center;
         background: rgba(6, 12, 20, 0.55); font-family: system-ui, sans-serif;
+        z-index: 10; /* above the power bar and minimap */
       }
       .game-over[hidden] { display: none; }
       .game-over-card {
