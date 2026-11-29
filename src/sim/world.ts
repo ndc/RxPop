@@ -8,6 +8,7 @@ import {
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
 import { AiGod, getPersona } from './ai';
+import { resolveWalkerFights } from './combat';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
@@ -95,6 +96,7 @@ export class World {
         for (const ai of this.ais) ai.step(this);
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
         this.removeLostWalkers();
+        this.fightWalkers();
         this.settleWalkers();
         this.updateBuildings();
         for (const tribe of this.tribes) {
@@ -214,6 +216,14 @@ export class World {
         const walker = new Walker(this.nextWalkerId++, building.tx, building.ty, people, building.tribe);
         walker.settleDelay = NEW_WALKER_SETTLE_DELAY;
         this.walkers.push(walker);
+    }
+
+    /** Enemy walkers that meet fight; the dead are removed. */
+    private fightWalkers(): void {
+        const survivors = resolveWalkerFights(this.walkers, this.heightmap.size);
+        if (survivors.length === this.walkers.length) return;
+        this.walkers.length = 0;
+        this.walkers.push(...survivors);
     }
 
     /** Remove walkers that drowned or faded away (see WALKER_FADE_TICKS). */
