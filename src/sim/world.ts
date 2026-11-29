@@ -7,6 +7,7 @@ import {
     type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
+import { AiGod, getPersona } from './ai';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
@@ -24,6 +25,8 @@ export class World {
     tick = 0;
     /** One entry per tribe, indexed by TribeId. Tribe 0 is the human player. */
     readonly tribes: TribeState[];
+    /** The gods of the computer-controlled tribes. They act inside `step()`. */
+    readonly ais: AiGod[];
     /** Seeded random source for everything in the simulation. Never use Math.random in sim code. */
     readonly random: () => number;
     private nextWalkerId = 1;
@@ -34,6 +37,7 @@ export class World {
     constructor(heightmap: Heightmap, seed: number, controllers: Controller[] = [{ kind: 'human' }]) {
         this.heightmap = heightmap;
         this.tribes = controllers.map((c, id) => new TribeState(id, c));
+        this.ais = controllers.flatMap((c, id) => (c.kind === 'ai' ? [new AiGod(id, getPersona(c.persona))] : []));
         this.random = mulberry32(seed);
         this.claims = new Int32Array(heightmap.size * heightmap.size);
     }
@@ -84,6 +88,7 @@ export class World {
     /** Advance the simulation by one tick. */
     step(): void {
         this.tick++;
+        for (const ai of this.ais) ai.step(this);
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
         this.drownWalkers();
         this.settleWalkers();
