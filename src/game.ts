@@ -39,6 +39,8 @@ const STARTING_WALKERS = 10;
 const SKY = 0x9cc8e8;
 /** A press and release that moved less than this is a click, not a camera drag. */
 const CLICK_MAX_MOVE_PX = 5;
+/** Game speeds to step through with [ and ] (1 = normal: 10 ticks per second). */
+const SPEEDS = [0.25, 0.5, 1, 2, 4];
 
 /**
  * One game: its world, the 3D scene and camera, the on-screen UI and all
@@ -145,7 +147,11 @@ export class Game {
         const leftColumn = document.createElement('div');
         leftColumn.className = 'left-column';
         this.ui.appendChild(leftColumn);
-        this.hud = new Hud(leftColumn, `Seed ${seed} · ${mapSize}×${mapSize} · rival: ${options.rivalPersona}`);
+        this.hud = new Hud(leftColumn, `Seed ${seed} · ${mapSize}×${mapSize} · rival: ${options.rivalPersona}`, {
+            togglePause: () => this.togglePause(),
+            slower: () => this.changeSpeed(-1),
+            faster: () => this.changeSpeed(1),
+        });
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
         this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, leftColumn);
@@ -174,6 +180,9 @@ export class Game {
         window.addEventListener('keydown', (e) => {
             if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e)) return;
             const action = keyMap.get(e.code);
+            if (action === 'pause') this.togglePause();
+            else if (action === 'slower') this.changeSpeed(-1);
+            else if (action === 'faster') this.changeSpeed(1);
             const tool = action ? toolForAction(action) : null;
             if (tool) this.selectTool(tool);
         }, { signal });
@@ -299,6 +308,19 @@ export class Game {
             lower: terraformCost(map, corner.x, corner.y, 'lower'),
             mana: this.world.mana,
         }, this.cursor);
+    }
+
+    /** Pause or resume the simulation (the camera and UI keep working). */
+    private togglePause(): void {
+        this.simLoop.paused = !this.simLoop.paused;
+        this.hud.showSpeed(this.simLoop.speed, this.simLoop.paused);
+    }
+
+    /** Step the game speed up or down through SPEEDS. */
+    private changeSpeed(direction: 1 | -1): void {
+        const i = SPEEDS.indexOf(this.simLoop.speed);
+        this.simLoop.speed = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + direction))];
+        this.hud.showSpeed(this.simLoop.speed, this.simLoop.paused);
     }
 
     private selectTool(tool: Tool): void {

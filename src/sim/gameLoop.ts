@@ -8,6 +8,13 @@
  */
 export class FixedStepLoop {
     private accumulator = 0;
+    /**
+     * Game time per real second: 0.5 runs at half speed, 2 at double. Only the
+     * rate changes; each tick is identical, so games stay deterministic.
+     */
+    speed = 1;
+    /** While paused no ticks run (and `alpha` holds still). */
+    paused = false;
 
     /**
      * @param step              runs one simulation tick
@@ -24,7 +31,8 @@ export class FixedStepLoop {
 
     /** Add elapsed real time and run any whole ticks it covers. Returns the number of ticks run. */
     advance(dtSeconds: number): number {
-        this.accumulator += Math.max(0, dtSeconds);
+        if (this.paused) return 0;
+        this.accumulator += Math.max(0, dtSeconds) * this.speed;
         let ticks = 0;
         while (this.accumulator >= this.tickSeconds && ticks < this.maxStepsPerFrame) {
             this.step();

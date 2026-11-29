@@ -105,6 +105,17 @@
       .pb-label { font-weight: 600; }
       .pb-meta { font-size: 10px; opacity: 0.7; font-variant-numeric: tabular-nums; }
 
+      .hud-speed {
+        display: flex; align-items: center; gap: 4px; margin-top: 8px;
+        pointer-events: auto; /* the HUD lets clicks through; its buttons don't */
+      }
+      .hud-speed[hidden] { display: none; }
+      .hud-speed button {
+        width: 26px; height: 22px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+        background: rgba(255, 255, 255, 0.12); color: #eef3f8; font: 13px system-ui, sans-serif;
+      }
+      .hud-speed button:hover { background: rgba(255, 255, 255, 0.22); }
+      .hud-speed span { min-width: 52px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
       .hud-caption { margin-top: 6px; font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
 
       .menu {
