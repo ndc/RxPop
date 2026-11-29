@@ -1,28 +1,59 @@
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { generateIsland } from './sim/heightmap';
+import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
+import { createWater } from './render/water';
+
+const MAP_SIZE = 32;
+const SEED = 7;
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
+const SKY = 0x9cc8e8;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b1622);
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, MAP_SIZE * 1.5, MAP_SIZE * 3.5);
 
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
-camera.position.set(6, 6, 6);
-camera.lookAt(0, 0, 0);
-
-scene.add(new THREE.AmbientLight(0xffffff, 0.4));
-const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
-sun.position.set(5, 10, 3);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x3a4a2a, 0.9));
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.8);
+sun.position.set(MAP_SIZE * 0.4, MAP_SIZE, MAP_SIZE * 0.25);
 scene.add(sun);
 
-// Placeholder until the terrain arrives in stage 1.3.
-const cube = new THREE.Mesh(
-    new THREE.BoxGeometry(2, 2, 2),
-    new THREE.MeshStandardMaterial({ color: 0x4caf50, flatShading: true }),
-);
-scene.add(cube);
+// --- World ---------------------------------------------------------------
+const heightmap = generateIsland(MAP_SIZE, SEED);
+const terrain = new TerrainMesh(heightmap);
+scene.add(terrain.mesh);
+scene.add(createWater(MAP_SIZE, SEABED_COLOUR));
+
+// --- Camera --------------------------------------------------------------
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+camera.position.set(0, MAP_SIZE * 0.75, MAP_SIZE * 0.75);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0, 0);
+controls.enableDamping = true;
+controls.screenSpacePanning = false; // pan slides across the ground plane
+controls.minPolarAngle = 0.25; // not quite straight down
+controls.maxPolarAngle = 1.2; // never down at the horizon
+controls.minDistance = 8;
+controls.maxDistance = MAP_SIZE * 1.6;
+
+// Keep the orbit target over the map so you can't pan off into the ocean.
+const half = MAP_SIZE / 2;
+controls.addEventListener('change', () => {
+    const t = controls.target;
+    const clampedX = THREE.MathUtils.clamp(t.x, -half, half);
+    const clampedZ = THREE.MathUtils.clamp(t.z, -half, half);
+    if (clampedX !== t.x || clampedZ !== t.z || t.y !== 0) {
+        const shift = new THREE.Vector3(clampedX - t.x, -t.y, clampedZ - t.z);
+        t.add(shift);
+        camera.position.add(shift);
+    }
+});
+controls.update();
 
 function resize(): void {
     const w = canvas.clientWidth;
@@ -34,7 +65,7 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-renderer.setAnimationLoop((time) => {
-    cube.rotation.y = time * 0.0005;
+renderer.setAnimationLoop(() => {
+    controls.update();
     renderer.render(scene, camera);
 });
