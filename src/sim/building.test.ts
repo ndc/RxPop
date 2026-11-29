@@ -114,3 +114,90 @@ describe('settling on a real island', () => {
         }
     });
 });
+
+describe('terrain changes under buildings', () => {
+    it('knocks a building down when its tile is no longer flat; people walk out', () => {
+        const world = worldWithWalkers(plateau(10, 4, 4, 5, 5), [4, 4]);
+        world.step();
+        const hut = world.buildings[0];
+        hut.population = 3;
+        world.heightmap.raise(4, 4); // tile (4,4) is now sloped land
+        world.step();
+        expect(world.buildings).toHaveLength(0);
+        expect(world.claimAt(4, 4)).toBe(0);
+        expect(world.walkers).toHaveLength(1);
+        expect(world.walkers[0].strength).toBe(3);
+        expect([world.walkers[0].tileX, world.walkers[0].tileY]).toEqual([4, 4]);
+    });
+
+    it('drowns everyone when the building\'s tile sinks into the sea', () => {
+        const world = worldWithWalkers(plateau(10, 4, 4, 5, 5), [4, 4]);
+        world.step();
+        world.buildings[0].population = 3;
+        world.heightmap.lower(4, 4);
+        world.step();
+        expect(world.buildings).toHaveLength(0);
+        expect(world.walkers).toHaveLength(0);
+        expect(world.population).toBe(0);
+    });
+
+    it('shrinks a castle to a manor when the outer ring is roughened; extra people walk out', () => {
+        const world = worldWithWalkers(plateau(12, 2, 2, 9, 9), [5, 5]);
+        world.step();
+        const castle = world.buildings[0];
+        expect(castle.level).toBe(BuildingLevel.Castle);
+        castle.population = 30;
+
+        world.heightmap.raise(3, 3); // tiles (2..3, 2..3) lose flatness; (3,3) is in the 5×5 only
+        world.step();
+        expect(castle.level).toBe(BuildingLevel.Manor);
+        // 10 who no longer fit walk out; the manor is then full, so half the rest
+        // leave too. Nobody is lost.
+        expect(world.walkers.map((w) => w.strength)).toEqual([10, 10]);
+        expect(castle.population).toBe(10);
+        expect(world.population).toBe(30);
+        expect(world.claimAt(3, 5)).toBe(0); // claim shrank from radius 2 to 1
+        expect(world.claimAt(4, 5)).toBe(castle.id);
+    });
+
+    it('keeps buildings, claims and people consistent while the land is reshaped', () => {
+        const world = new World(generateIsland(32, 5), 5);
+        world.spawnWalkers(20);
+        let rand = 12345;
+        const next = () => (rand = (rand * 1103515245 + 12345) % 2147483648) / 2147483648;
+        for (let tick = 0; tick < 2000; tick++) {
+            if (tick % 2 === 0) {
+                const x = Math.floor(next() * 33);
+                const y = Math.floor(next() * 33);
+                if (next() < 0.5) world.heightmap.raise(x, y);
+                else world.heightmap.lower(x, y);
+            }
+            world.step();
+        }
+
+        // Every building sits on land that supports its level, within capacity.
+        for (const b of world.buildings) {
+            expect(b.level).toBeGreaterThan(BuildingLevel.None);
+            expect(b.population).toBeLessThanOrEqual(b.capacity);
+        }
+        // Every claimed tile belongs to a live building whose claim covers it, and vice versa.
+        for (let ty = 0; ty < 32; ty++) {
+            for (let tx = 0; tx < 32; tx++) {
+                const id = world.claimAt(tx, ty);
+                if (id === 0) continue;
+                const b = world.buildings.find((x) => x.id === id);
+                expect(b, `claim ${id} at ${tx},${ty}`).toBeDefined();
+                const r = claimRadius(b!.level);
+                expect(Math.abs(tx - b!.tx) <= r && Math.abs(ty - b!.ty) <= r).toBe(true);
+            }
+        }
+        for (const b of world.buildings) {
+            const r = claimRadius(b.level);
+            for (let y = Math.max(0, b.ty - r); y <= Math.min(31, b.ty + r); y++) {
+                for (let x = Math.max(0, b.tx - r); x <= Math.min(31, b.tx + r); x++) {
+                    expect(world.claimAt(x, y)).toBe(b.id);
+                }
+            }
+        }
+    });
+});
