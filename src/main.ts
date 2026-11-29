@@ -107,11 +107,11 @@ canvas.addEventListener('pointerup', (e) => {
 
     const corner = picker.pick(e.clientX, e.clientY);
     if (!corner) return;
-    const changed =
-        e.button === 0 ? heightmap.raise(corner.x, corner.y) :
-        e.button === 2 ? heightmap.lower(corner.x, corner.y) :
-        false;
-    if (changed) {
+    const action = e.button === 0 ? 'raise' : e.button === 2 ? 'lower' : null;
+    if (!action) return;
+    // Costs mana; refused (for now silently) when there isn't enough.
+    const result = world.terraform(corner.x, corner.y, action);
+    if (result.ok && result.cost > 0) {
         terrain.update(heightmap);
         marker.show(heightmap, corner);
     }
