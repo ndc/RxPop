@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { generateIsland } from './sim/heightmap';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
+import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 
 const MAP_SIZE = 32;
 const SEED = 7;
@@ -54,6 +55,48 @@ controls.addEventListener('change', () => {
     }
 });
 controls.update();
+
+// --- Terraforming input --------------------------------------------------
+// A click (press and release without moving) shapes the land: left raises,
+// right lowers. A drag still goes to the camera: left orbits, right pans.
+const picker = new TerrainPicker(camera, canvas, terrain.mesh, heightmap);
+const marker = new CornerMarker();
+scene.add(marker.object);
+
+const CLICK_MAX_MOVE_PX = 5;
+let press: { x: number; y: number; button: number } | null = null;
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas.addEventListener('pointerdown', (e) => {
+    press = { x: e.clientX, y: e.clientY, button: e.button };
+});
+
+canvas.addEventListener('pointermove', (e) => {
+    marker.show(heightmap, picker.pick(e.clientX, e.clientY));
+});
+
+canvas.addEventListener('pointerleave', () => {
+    marker.show(heightmap, null);
+});
+
+canvas.addEventListener('pointerup', (e) => {
+    const start = press;
+    press = null;
+    if (!start || start.button !== e.button) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_MAX_MOVE_PX) return; // was a drag
+
+    const corner = picker.pick(e.clientX, e.clientY);
+    if (!corner) return;
+    const changed =
+        e.button === 0 ? heightmap.raise(corner.x, corner.y) :
+        e.button === 2 ? heightmap.lower(corner.x, corner.y) :
+        false;
+    if (changed) {
+        terrain.update(heightmap);
+        marker.show(heightmap, corner);
+    }
+});
 
 function resize(): void {
     const w = canvas.clientWidth;
