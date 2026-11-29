@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
+import type { TribeId } from '../sim/tribe';
 import { surfaceHeight } from '../sim/surface';
 import { HEIGHT_SCALE } from './terrainMesh';
-import { TRIBE_COLOUR, buildModel } from './paint';
+import { InstancePool, buildModel, tribeColour } from './paint';
 
 const SKIN_COLOUR = 0xf0c8a0;
 /** Figures are drawn larger than life (relative to a 1-unit tile) so they read at a distance. */
 const FIGURE_SCALE = 1.7;
 
-/** Body (a cone in the tribe colour) plus head, as one geometry with vertex colours. */
-function createFigureGeometry(): THREE.BufferGeometry {
+/** Body (a cone in the tribe's colour) plus head, as one geometry with vertex colours. */
+function createFigureGeometry(tribe: TribeId): THREE.BufferGeometry {
     return buildModel([
-        [new THREE.ConeGeometry(0.11, 0.3, 8).translate(0, 0.15, 0), TRIBE_COLOUR],
+        [new THREE.ConeGeometry(0.11, 0.3, 8).translate(0, 0.15, 0), tribeColour(tribe)],
         [new THREE.SphereGeometry(0.075, 8, 6).translate(0, 0.35, 0), SKIN_COLOUR],
         // A small nose-like bump so you can see which way the walker faces (+z).
         [new THREE.BoxGeometry(0.04, 0.04, 0.05).translate(0, 0.35, 0.08), SKIN_COLOUR],
@@ -19,14 +20,13 @@ function createFigureGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Draws every walker with a single instanced mesh. Positions are blended
+ * Draws every walker, one instanced mesh per tribe. Positions are blended
  * between the last two ticks using `alpha`, so motion is smooth at any frame rate.
  */
 export class WalkerView {
     readonly object = new THREE.Group();
-    private mesh: THREE.InstancedMesh;
-    private readonly geometry = createFigureGeometry();
     private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    private readonly pools = new Map<TribeId, InstancePool>();
     /** Last facing per walker, kept while it stands still. */
     private readonly yaw = new Map<number, number>();
     private readonly matrix = new THREE.Matrix4();
@@ -35,21 +35,11 @@ export class WalkerView {
     private readonly scale = new THREE.Vector3().setScalar(FIGURE_SCALE);
     private static readonly UP = new THREE.Vector3(0, 1, 0);
 
-    constructor(capacity = 64) {
-        this.mesh = this.createMesh(capacity);
-    }
-
     update(world: World, alpha: number): void {
-        const walkers = world.walkers;
-        if (walkers.length > this.capacity) {
-            this.object.remove(this.mesh);
-            this.mesh.dispose();
-            this.mesh = this.createMesh(Math.max(walkers.length, this.capacity * 2));
-        }
+        for (const pool of this.pools.values()) pool.begin();
 
         const half = world.heightmap.size / 2;
-        for (let i = 0; i < walkers.length; i++) {
-            const w = walkers[i];
+        for (const w of world.walkers) {
             const x = w.prevX + (w.x - w.prevX) * alpha;
             const y = w.prevY + (w.y - w.prevY) * alpha;
 
@@ -64,36 +54,29 @@ export class WalkerView {
             this.position.set(x - half, surfaceHeight(world.heightmap, x, y) * HEIGHT_SCALE, y - half);
             this.rotation.setFromAxisAngle(WalkerView.UP, yaw);
             this.matrix.compose(this.position, this.rotation, this.scale);
-            this.mesh.setMatrixAt(i, this.matrix);
+            this.pool(w.tribe).add(this.matrix);
         }
-        this.mesh.count = walkers.length;
-        this.mesh.instanceMatrix.needsUpdate = true;
 
-        // Forget the facing of walkers that are gone (drowned).
-        if (this.yaw.size > walkers.length) {
-            const alive = new Set(walkers.map((w) => w.id));
+        for (const pool of this.pools.values()) pool.end();
+
+        // Forget the facing of walkers that are gone (settled or drowned).
+        if (this.yaw.size > world.walkers.length) {
+            const alive = new Set(world.walkers.map((w) => w.id));
             for (const id of this.yaw.keys()) if (!alive.has(id)) this.yaw.delete(id);
         }
     }
 
     dispose(): void {
-        this.mesh.dispose();
-        this.geometry.dispose();
+        for (const pool of this.pools.values()) pool.dispose();
         this.material.dispose();
     }
 
-    private get capacity(): number {
-        return this.mesh.instanceMatrix.count;
-    }
-
-    private createMesh(capacity: number): THREE.InstancedMesh {
-        const mesh = new THREE.InstancedMesh(this.geometry, this.material, capacity);
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        mesh.count = 0;
-        // Instances spread over the whole map; the geometry's own bounds would
-        // wrongly cull them when the origin is off-screen.
-        mesh.frustumCulled = false;
-        this.object.add(mesh);
-        return mesh;
+    private pool(tribe: TribeId): InstancePool {
+        let pool = this.pools.get(tribe);
+        if (!pool) {
+            pool = new InstancePool(this.object, createFigureGeometry(tribe), this.material, 64);
+            this.pools.set(tribe, pool);
+        }
+        return pool;
     }
 }

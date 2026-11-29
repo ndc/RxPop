@@ -9,7 +9,7 @@
       #app { width: 100%; height: 100%; display: block; }
 
       .hud {
-        position: fixed; top: 12px; left: 12px; width: 190px;
+        position: fixed; top: 12px; left: 12px; width: 220px;
         padding: 10px 12px; border-radius: 8px;
         background: rgba(12, 22, 34, 0.72); color: #eef3f8;
         font: 13px/1.5 system-ui, sans-serif;
@@ -31,6 +31,9 @@
         0%, 40% { box-shadow: 0 0 0 2px #ff5a4f; background: rgba(255, 90, 79, 0.45); }
         100% { box-shadow: 0 0 0 2px transparent; }
       }
+      .hud-rivals:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+      .hud-rival { font-size: 12px; opacity: 0.9; }
+      .hud-rival i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
     </style>
   </head>
   <body>
