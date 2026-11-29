@@ -5,11 +5,13 @@ import { World } from './sim/world';
 import { FixedStepLoop } from './sim/gameLoop';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
+import { WalkerView } from './render/walkerView';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 
 const MAP_SIZE = 32;
 const SEED = 7;
+const STARTING_WALKERS = 10;
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
 
@@ -33,6 +35,10 @@ const simLoop = new FixedStepLoop(() => world.step());
 const terrain = new TerrainMesh(heightmap);
 scene.add(terrain.mesh);
 scene.add(createWater(MAP_SIZE, SEABED_COLOUR));
+
+world.spawnWalkers(STARTING_WALKERS);
+const walkerView = new WalkerView();
+scene.add(walkerView.object);
 
 // --- Camera --------------------------------------------------------------
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
@@ -119,6 +125,7 @@ renderer.setAnimationLoop((now) => {
     const elapsed = (now - lastFrame) / 1000;
     lastFrame = now;
     simLoop.advance(elapsed); // has its own cap on catch-up ticks
+    walkerView.update(world, simLoop.alpha);
     keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();
     renderer.render(scene, camera);
