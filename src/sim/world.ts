@@ -11,6 +11,10 @@ import { AiGod, getPersona } from './ai';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
+/** Free tiles a new building needs between its claim and any other building's. */
+export const SETTLE_SPACING = 1;
+/** Ticks a walker can go without a home before losing one of its people (10 ticks = 1 s). */
+export const WALKER_FADE_TICKS = 150;
 
 /**
  * All simulation state in one place. Advanced only by `step()`, one fixed tick
@@ -90,7 +94,7 @@ export class World {
         this.tick++;
         for (const ai of this.ais) ai.step(this);
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
-        this.drownWalkers();
+        this.removeLostWalkers();
         this.settleWalkers();
         this.updateBuildings();
         for (const tribe of this.tribes) {
@@ -212,11 +216,17 @@ export class World {
         this.walkers.push(walker);
     }
 
-    /** Remove walkers standing on a tile that is no longer land. */
-    private drownWalkers(): void {
+    /** Remove walkers that drowned or faded away (see WALKER_FADE_TICKS). */
+    private removeLostWalkers(): void {
         let kept = 0;
         for (const walker of this.walkers) {
-            if (isLandTile(this.heightmap, walker.tileX, walker.tileY)) this.walkers[kept++] = walker;
+            if (!isLandTile(this.heightmap, walker.tileX, walker.tileY)) continue; // drowned
+            // Life on the road is hard: a walker loses one person every
+            // WALKER_FADE_TICKS without a home, and is gone when none are left.
+            // This keeps the population in step with the land that can hold it.
+            walker.homelessTicks++;
+            if (walker.homelessTicks % WALKER_FADE_TICKS === 0) walker.strength--;
+            if (walker.strength > 0) this.walkers[kept++] = walker;
         }
         this.walkers.length = kept;
     }
@@ -240,9 +250,13 @@ export class World {
         this.walkers.length = kept;
     }
 
-    /** Build on (tx, ty) if possible. Returns whether a building was placed. */
+    /**
+     * Build on (tx, ty) if possible. A new building also needs a gap of
+     * SETTLE_SPACING free tiles around its claim, so settlements don't pack
+     * together and every building keeps room to grow. Returns whether a building was placed.
+     */
     private trySettle(tx: number, ty: number, people: number, tribe: TribeId): boolean {
-        const level = this.fittingLevel(tx, ty, buildingLevel(this.heightmap, tx, ty));
+        const level = this.fittingLevel(tx, ty, buildingLevel(this.heightmap, tx, ty), 0, SETTLE_SPACING);
         if (level === BuildingLevel.None) return false;
 
         const building = new Building(this.nextBuildingId++, tx, ty, level, people, tribe);
@@ -252,13 +266,13 @@ export class World {
     }
 
     /**
-     * The largest level up to `wanted` whose claim around (tx, ty) doesn't
-     * overlap any other building's claim. `self` is the building being resized,
-     * whose own claim doesn't count. None if even the tile itself is taken.
+     * The largest level up to `wanted` whose claim around (tx, ty), widened by
+     * `spacing` tiles, doesn't overlap any other building's claim. `self` is the
+     * building being resized, whose own claim doesn't count. None if nothing fits.
      */
-    private fittingLevel(tx: number, ty: number, wanted: BuildingLevel, self = 0): BuildingLevel {
+    private fittingLevel(tx: number, ty: number, wanted: BuildingLevel, self = 0, spacing = 0): BuildingLevel {
         for (let level = wanted; level > BuildingLevel.None; level--) {
-            if (this.isClaimFree(tx, ty, claimRadius(level), self)) return level;
+            if (this.isClaimFree(tx, ty, claimRadius(level) + spacing, self)) return level;
         }
         return BuildingLevel.None;
     }

@@ -57,13 +57,15 @@ export class Walker {
     private waitTicks = 0;
     /** Ticks left before this walker may settle; lets new walkers move away from home first. */
     settleDelay = 0;
+    /** Ticks spent walking without a home; see WALKER_FADE_TICKS. */
+    homelessTicks = 0;
 
     constructor(
         readonly id: number,
         tx: number,
         ty: number,
         /** How many people this walker stands for. They all move into the building it founds. */
-        readonly strength = 1,
+        public strength = 1,
         readonly tribe: TribeId = PLAYER,
     ) {
         this.x = this.prevX = tx + 0.5;

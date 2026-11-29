@@ -30,10 +30,10 @@ export function capacity(level: BuildingLevel): number {
 export function growthInterval(level: BuildingLevel): number {
     switch (level) {
         case BuildingLevel.None: return Infinity;
-        case BuildingLevel.Hut: return 40;
-        case BuildingLevel.House: return 30;
-        case BuildingLevel.Manor: return 20;
-        case BuildingLevel.Castle: return 15;
+        case BuildingLevel.Hut: return 80;
+        case BuildingLevel.House: return 60;
+        case BuildingLevel.Manor: return 40;
+        case BuildingLevel.Castle: return 30;
     }
 }
 

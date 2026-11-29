@@ -3,7 +3,7 @@ import { Heightmap, generateIsland } from './heightmap';
 import { BuildingLevel } from './flatness';
 import { Building, capacity, growthInterval } from './building';
 import { Walker } from './walker';
-import { NEW_WALKER_SETTLE_DELAY, World } from './world';
+import { NEW_WALKER_SETTLE_DELAY, WALKER_FADE_TICKS, World } from './world';
 
 /** Raise every corner in [x0..x1] × [y0..y1] once: flat tiles x0..x1-1 × y0..y1-1. */
 function raiseRect(map: Heightmap, x0: number, y0: number, x1: number, y1: number): Heightmap {
@@ -106,17 +106,29 @@ describe('upgrading', () => {
     });
 
     it('does not upgrade into a neighbour\'s claim', () => {
-        // Flat tiles (4,4) and (5,4) only: two huts side by side.
-        const world = new World(raiseRect(new Heightmap(10), 4, 4, 6, 5), 1);
-        world.walkers.push(new Walker(1, 4, 4), new Walker(2, 5, 4));
+        // Flat tiles (4..6, 4): huts at (4,4) and (6,4), the one-tile gap new
+        // buildings need between them.
+        const world = new World(raiseRect(new Heightmap(12), 4, 4, 7, 5), 1);
+        world.walkers.push(new Walker(1, 4, 4), new Walker(2, 6, 4));
         world.step();
         expect(world.buildings.map((b) => b.level)).toEqual([BuildingLevel.Hut, BuildingLevel.Hut]);
 
-        // Flatten the whole 3×3 around (4,4): a manor would fit the land, but its
-        // claim would cover the neighbour's tile (5,4).
-        fillToOne(world.heightmap, 3, 3, 6, 6);
+        // Flatten the whole 5×5 around (4,4): the land allows a castle, but its
+        // claim (2..6) would cover the neighbour's tile (6,4), so it stops at a manor.
+        fillToOne(world.heightmap, 2, 2, 8, 7);
         world.step();
-        expect(world.buildings[0].level).toBe(BuildingLevel.Hut);
+        expect(world.buildings[0].level).toBe(BuildingLevel.Manor);
+        expect(world.claimAt(6, 4)).toBe(world.buildings[1].id);
+    });
+
+    it('a new building keeps a one-tile gap from other buildings', () => {
+        const world = new World(raiseRect(new Heightmap(12), 2, 2, 10, 10), 1);
+        world.walkers.push(new Walker(1, 5, 5));
+        world.step(); // a castle, claiming 3..7
+        world.walkers.push(new Walker(2, 8, 5), new Walker(3, 9, 5));
+        world.step();
+        // (8,5) is right next to the castle's claim: no room. (9,5) leaves a gap.
+        expect(world.buildings.map((b) => [b.tx, b.ty])).toEqual([[5, 5], [9, 5]]);
     });
 });
 
@@ -131,5 +143,43 @@ describe('a growing island', () => {
             expect(b.population).toBeGreaterThan(0);
             expect(b.population).toBeLessThanOrEqual(b.capacity);
         }
+    });
+});
+
+describe('walkers without a home', () => {
+    /** Bumpy land: every tile is land but none is flat, so walkers can never settle. */
+    function bumpyWorld(): World {
+        const map = raiseRect(new Heightmap(12), 1, 1, 11, 11);
+        for (let y = 2; y < 11; y++) for (let x = 2; x < 11; x++) if ((x + y) % 2 === 0) map.raise(x, y);
+        return new World(map, 1);
+    }
+
+    it('lose one person every WALKER_FADE_TICKS', () => {
+        const world = bumpyWorld();
+        world.walkers.push(new Walker(1, 5, 5, 3));
+        for (let i = 0; i < WALKER_FADE_TICKS - 1; i++) world.step();
+        expect(world.walkers[0].strength).toBe(3);
+        world.step();
+        expect(world.walkers[0].strength).toBe(2);
+    });
+
+    it('are gone once nobody is left', () => {
+        const world = bumpyWorld();
+        world.walkers.push(new Walker(1, 5, 5, 2));
+        for (let i = 0; i < WALKER_FADE_TICKS * 2; i++) world.step();
+        expect(world.walkers).toHaveLength(0);
+    });
+
+    it('keep the population bounded on a crowded island', () => {
+        const world = new World(generateIsland(32, 7), 7);
+        world.spawnWalkers(10);
+        const counts: number[] = [];
+        for (let i = 1; i <= 6000; i++) {
+            world.step();
+            if (i % 1500 === 0) counts.push(world.population);
+        }
+        // Without terraforming the island fills up and the population levels off.
+        const [, , third, fourth] = counts;
+        expect(fourth).toBeLessThan(third * 1.5);
     });
 });
