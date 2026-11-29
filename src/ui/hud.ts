@@ -23,7 +23,8 @@ export class Hud {
     private readonly rivalRows = new Map<TribeId, HTMLElement>();
     private lastRefresh = -Infinity;
 
-    constructor(parent: HTMLElement = document.body) {
+    /** @param caption a small line at the bottom, e.g. the seed and map size */
+    constructor(parent: HTMLElement = document.body, caption = '') {
         this.root = document.createElement('div');
         this.root.className = 'hud';
         this.root.innerHTML = `
@@ -34,7 +35,8 @@ export class Hud {
                 <div class="hud-mana-fill" data-id="manaFill"></div>
                 <div class="hud-mana-text" data-id="manaText">Mana</div>
             </div>
-            <div class="hud-rivals" data-id="rivals"></div>`;
+            <div class="hud-rivals" data-id="rivals"></div>
+            <div class="hud-caption" data-id="caption"></div>`;
         parent.appendChild(this.root);
 
         const find = (id: string): HTMLElement => this.root.querySelector(`[data-id="${id}"]`) as HTMLElement;
@@ -45,6 +47,7 @@ export class Hud {
         this.manaFill = find('manaFill');
         this.manaText = find('manaText');
         this.rivals = find('rivals');
+        find('caption').textContent = caption;
     }
 
     /** Refresh from the world, at most every REFRESH_MS. `now` is in ms. */
