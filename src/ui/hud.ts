@@ -9,6 +9,7 @@ const REFRESH_MS = 200;
 /** What the speed buttons do. */
 export interface SpeedControls {
     togglePause: () => void;
+    toggleMute: () => void;
     slower: () => void;
     faster: () => void;
 }
@@ -31,6 +32,7 @@ export class Hud {
     private lastRefresh = -Infinity;
     private readonly speedLabel: HTMLElement;
     private readonly pauseButton: HTMLElement;
+    private readonly muteButton: HTMLElement;
 
     /** @param caption a small line at the bottom, e.g. the seed and map size */
     constructor(parent: HTMLElement = document.body, caption = '', controls?: SpeedControls) {
@@ -50,6 +52,7 @@ export class Hud {
                 <button type="button" data-id="slower" title="Slower ([)">−</button>
                 <span data-id="speed">1×</span>
                 <button type="button" data-id="faster" title="Faster (])">+</button>
+                <button type="button" data-id="mute" class="hud-mute" title="Sound on (M)">🔊</button>
             </div>
             <div class="hud-caption" data-id="caption"></div>`;
         parent.appendChild(this.root);
@@ -65,10 +68,12 @@ export class Hud {
         find('caption').textContent = caption;
         this.speedLabel = find('speed');
         this.pauseButton = find('pause');
+        this.muteButton = find('mute');
         if (controls) {
             this.pauseButton.addEventListener('click', controls.togglePause);
             find('slower').addEventListener('click', controls.slower);
             find('faster').addEventListener('click', controls.faster);
+            this.muteButton.addEventListener('click', controls.toggleMute);
         } else {
             find('speedRow').hidden = true;
         }
@@ -96,6 +101,12 @@ export class Hud {
     }
 
     /** Show the game speed, e.g. "2×", or "Paused". */
+    /** Show whether sound is muted on the mute button. */
+    showMuted(muted: boolean): void {
+        this.muteButton.textContent = muted ? '🔇' : '🔊';
+        this.muteButton.title = muted ? 'Sound off (M)' : 'Sound on (M)';
+    }
+
     showSpeed(speed: number, paused: boolean): void {
         this.speedLabel.textContent = paused ? 'Paused' : `${formatSpeed(speed)}×`;
         this.pauseButton.textContent = paused ? '▶' : '⏸';

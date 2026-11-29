@@ -21,6 +21,8 @@ import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
 import { AlertFeed, alertsFor } from './ui/alerts';
 import { ScriptPanel } from './ui/scriptPanel';
 import { Minimap } from './ui/minimap';
+import { Sfx } from './audio/sfx';
+import type { GameEvent } from './sim/world';
 import { type Action, isTyping, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
@@ -75,6 +77,7 @@ export class Game {
     private readonly scriptPanel: ScriptPanel;
     private readonly gameOver: GameOverScreen;
     private readonly minimap: Minimap;
+    private readonly sfx = new Sfx();
 
     private press: { x: number; y: number; button: number } | null = null;
     /** Where the mouse is over the map, or null. */
@@ -125,6 +128,7 @@ export class Game {
             world.step();
             this.effects.addEvents(world);
             this.minimap.addEvents(world.events, performance.now());
+            this.playSounds(world.events);
             for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
         });
 
@@ -154,7 +158,9 @@ export class Game {
             togglePause: () => this.togglePause(),
             slower: () => this.changeSpeed(-1),
             faster: () => this.changeSpeed(1),
+            toggleMute: () => this.toggleMute(),
         });
+        this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
         this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, leftColumn);
@@ -174,6 +180,9 @@ export class Game {
 
         const signal = this.listeners.signal;
         canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+        // Browsers only allow sound after a click or key press.
+        window.addEventListener('pointerdown', () => this.sfx.unlock(), { signal });
+        window.addEventListener('keydown', () => this.sfx.unlock(), { signal });
         canvas.addEventListener('pointerdown', (e) => {
             this.press = { x: e.clientX, y: e.clientY, button: e.button };
         }, { signal });
@@ -187,6 +196,7 @@ export class Game {
             if (action === 'pause') this.togglePause();
             else if (action === 'slower') this.changeSpeed(-1);
             else if (action === 'faster') this.changeSpeed(1);
+            else if (action === 'mute') this.toggleMute();
             const tool = action ? toolForAction(action) : null;
             if (tool) this.selectTool(tool);
         }, { signal });
@@ -206,6 +216,7 @@ export class Game {
     /** Stop and remove everything this game created. */
     dispose(): void {
         this.renderer.setAnimationLoop(null);
+        this.sfx.dispose();
         this.listeners.abort();
         this.keyboardCamera.dispose();
         this.controls.removeEventListener('change', this.clampCamera);
@@ -240,6 +251,8 @@ export class Game {
             const outcome = world.outcome();
             if (outcome.over) {
                 this.gameOver.show(outcome, outcome.winner === null ? 0 : world.populationOf(outcome.winner));
+                if (outcome.winner === PLAYER) this.sfx.victory();
+                else this.sfx.defeat();
             }
         }
         // Redraw the land whenever anyone (you, a rival god, a power) has changed it.
@@ -287,8 +300,14 @@ export class Game {
             // Casts happen between ticks, so show the cast's effect now rather than after the next tick.
             const castEvent = world.events.at(-1);
             if (cast.ok && castEvent?.kind === 'power') this.effects.add(world, castEvent);
-            if (cast.ok) this.selectTool('shape'); // one cast per selection, so mana isn't spent by accident
-            else if (cast.reason === 'mana') this.hud.flashNotEnoughMana();
+            if (cast.ok) {
+                this.sfx.power(tool);
+                this.selectTool('shape'); // one cast per selection, so mana isn't spent by accident
+            }
+            else if (cast.reason === 'mana') {
+                this.hud.flashNotEnoughMana();
+                this.sfx.denied();
+            }
             return;
         }
 
@@ -297,7 +316,12 @@ export class Game {
         const action = e.button === 0 ? 'raise' : e.button === 2 ? 'lower' : null;
         if (!action) return;
         // Costs mana; refused when there isn't enough. The land redraws on the next frame.
-        if (!world.terraform(corner.x, corner.y, action).ok) this.hud.flashNotEnoughMana();
+        const result = world.terraform(corner.x, corner.y, action);
+        if (result.ok && result.cost > 0) this.sfx.shape(action === 'raise');
+        if (!result.ok) {
+            this.hud.flashNotEnoughMana();
+            this.sfx.denied();
+        }
     }
 
     /** The hovered corner, with what raising and lowering it would cost. Refreshed every frame. */
@@ -313,6 +337,26 @@ export class Game {
             lower: terraformCost(map, corner.x, corner.y, 'lower'),
             mana: this.world.mana,
         }, this.cursor);
+    }
+
+    /** Sounds for what happened in a tick: fights, raids that matter to you, and rival powers. */
+    private playSounds(events: readonly GameEvent[]): void {
+        for (const e of events) {
+            if (e.kind === 'fight') this.sfx.fight();
+            else if (e.kind === 'power') this.sfx.power(e.power);
+            else if (e.kind === 'raid') {
+                if (e.defender === PLAYER) {
+                    if (e.result === 'repelled') this.sfx.attacked();
+                    else this.sfx.lost();
+                } else if (e.attacker === PLAYER && e.result === 'captured') {
+                    this.sfx.captured();
+                }
+            }
+        }
+    }
+
+    private toggleMute(): void {
+        this.hud.showMuted(this.sfx.toggleMute());
     }
 
     /** Pause or resume the simulation (the camera and UI keep working). */
