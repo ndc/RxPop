@@ -44,7 +44,7 @@ export class StartMenu {
         this.root.hidden = true;
         this.root.innerHTML = `
             <form class="menu-card">
-                <h1>Terraform Gods</h1>
+                <h1>RxPop</h1>
                 <p class="menu-tagline">Shape the land. Grow your people. Outlast the rival god.</p>
                 <label>Island
                     <select data-id="size">
