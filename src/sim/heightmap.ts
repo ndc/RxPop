@@ -60,6 +60,21 @@ export class Heightmap {
         return changed;
     }
 
+    /** All corner heights, row by row (for saving). */
+    toArray(): number[] {
+        return Array.from(this.heights);
+    }
+
+    /** A heightmap with the given corner heights (as returned by `toArray`). */
+    static fromArray(size: number, maxHeight: number, heights: readonly number[]): Heightmap {
+        const map = new Heightmap(size, maxHeight);
+        if (heights.length !== map.heights.length) {
+            throw new RangeError(`expected ${map.heights.length} heights for size ${size}, got ${heights.length}`);
+        }
+        map.heights.set(heights);
+        return map;
+    }
+
     /** An independent copy, e.g. to try an edit and see what it would cost. */
     clone(): Heightmap {
         const copy = new Heightmap(this.size, this.maxHeight);
@@ -137,14 +152,30 @@ export class Heightmap {
 
 /** Small, fast, seedable PRNG returning floats in [0, 1). */
 export function mulberry32(seed: number): () => number {
-    let a = seed >>> 0;
-    return () => {
-        a = (a + 0x6d2b79f5) >>> 0;
-        let t = a;
+    const rng = new SeededRandom(seed);
+    return () => rng.next();
+}
+
+/**
+ * The same generator as an object whose state can be read and restored, so a
+ * saved game continues with exactly the random numbers it would have had.
+ */
+export class SeededRandom {
+    /** The whole state: a 32-bit unsigned integer. */
+    state: number;
+
+    constructor(seed: number) {
+        this.state = seed >>> 0;
+    }
+
+    /** A random number in [0, 1). */
+    next(): number {
+        this.state = (this.state + 0x6d2b79f5) >>> 0;
+        let t = this.state;
         t = Math.imul(t ^ (t >>> 15), t | 1);
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    }
 }
 
 /**
