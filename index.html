@@ -34,6 +34,26 @@
       .hud-rivals:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
       .hud-rival { font-size: 12px; opacity: 0.9; }
       .hud-rival i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+
+      .game-over {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        background: rgba(6, 12, 20, 0.55); font-family: system-ui, sans-serif;
+      }
+      .game-over[hidden] { display: none; }
+      .game-over-card {
+        min-width: 280px; max-width: calc(100vw - 32px); padding: 28px 32px; border-radius: 12px;
+        background: rgba(12, 22, 34, 0.92); color: #eef3f8; text-align: center;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+      }
+      .game-over-card h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: 0.02em; }
+      .game-over-card.won h1 { color: #ffd76a; }
+      .game-over-card.lost h1 { color: #ff8a80; }
+      .game-over-card p { margin: 0 0 20px; opacity: 0.85; }
+      .game-over-card button {
+        padding: 9px 22px; border: 0; border-radius: 6px; cursor: pointer;
+        background: #3b6fd8; color: white; font: 600 14px system-ui, sans-serif;
+      }
+      .game-over-card button:hover { background: #4d80ea; }
     </style>
   </head>
   <body>
