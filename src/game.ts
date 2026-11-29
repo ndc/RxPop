@@ -20,6 +20,7 @@ import { GameOverScreen } from './ui/gameOver';
 import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
 import { AlertFeed, alertsFor } from './ui/alerts';
 import { ScriptPanel } from './ui/scriptPanel';
+import { Minimap } from './ui/minimap';
 import { type Action, isTyping, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
@@ -73,6 +74,7 @@ export class Game {
     private readonly alertFeed: AlertFeed;
     private readonly scriptPanel: ScriptPanel;
     private readonly gameOver: GameOverScreen;
+    private readonly minimap: Minimap;
 
     private press: { x: number; y: number; button: number } | null = null;
     /** Where the mouse is over the map, or null. */
@@ -122,6 +124,7 @@ export class Game {
         this.simLoop = new FixedStepLoop(() => {
             world.step();
             this.effects.addEvents(world);
+            this.minimap.addEvents(world.events, performance.now());
             for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
         });
 
@@ -156,6 +159,7 @@ export class Game {
         // You can script your own god too; the panel starts with the builder as an example.
         this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, leftColumn);
         this.gameOver = new GameOverScreen(() => options.onPlayAgain(), this.ui);
+        this.minimap = new Minimap(mapSize, (tx, ty) => this.focusOn(tx, ty), this.ui);
         const keyMap = loadKeyMap();
         const keyLabel = (action: Action): string => {
             const code = [...keyMap].find(([, a]) => a === action)?.[0] ?? '';
@@ -252,6 +256,7 @@ export class Game {
         this.effects.update(Math.min(elapsed, 0.1));
         this.alertFeed.update(now);
         this.scriptPanel.update(now);
+        this.minimap.update(world, now, this.viewFootprint());
         this.keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
         this.controls.update();
         this.updateHover();
@@ -333,6 +338,25 @@ export class Game {
         const target = this.tileCentre(tx, ty);
         this.camera.position.add(target.clone().sub(this.controls.target));
         this.controls.target.copy(target);
+    }
+
+    /**
+     * Where the camera's view meets the ground, as four points in tile coordinates
+     * (the screen's corners projected onto sea level), for the minimap's outline.
+     */
+    private viewFootprint(): Array<{ x: number; y: number }> {
+        const half = this.options.mapSize / 2;
+        const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const ray = new THREE.Raycaster();
+        const hit = new THREE.Vector3();
+        return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([nx, ny]) => {
+            ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+            if (!ray.ray.intersectPlane(ground, hit)) {
+                // Looking above the horizon: use a point far out along the view instead.
+                ray.ray.at(this.options.mapSize * 3, hit);
+            }
+            return { x: hit.x + half, y: hit.z + half };
+        });
     }
 
     private tileCentre(tx: number, ty: number): THREE.Vector3 {
