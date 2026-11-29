@@ -72,34 +72,66 @@ export class World {
     }
 
     /**
-     * Each building upgrades if the land around it has been flattened further,
-     * grows, and sends half its people out as a walker once it is full.
+     * Each building first adapts to the land under it (it may be destroyed,
+     * shrink or grow), then gains people, and sends half of them out as a
+     * walker once it is full.
      */
     private updateBuildings(): void {
+        let kept = 0;
         for (const building of this.buildings) {
-            this.upgradeIfPossible(building);
+            if (!this.adaptToLand(building)) continue; // destroyed
             building.grow();
-            if (building.isFull) this.releaseWalker(building);
+            if (building.isFull) this.releaseWalker(building, building.releaseHalf());
+            this.buildings[kept++] = building;
         }
+        this.buildings.length = kept;
     }
 
-    private upgradeIfPossible(building: Building): void {
+    /**
+     * Match the building's level to what the land now allows. Returns false if
+     * the building was destroyed because its tile is no longer flat land.
+     */
+    private adaptToLand(building: Building): boolean {
         const allowed = buildingLevel(this.heightmap, building.tx, building.ty);
-        if (allowed <= building.level) return;
+        if (allowed === building.level) return true;
+
+        if (allowed === BuildingLevel.None) {
+            // Everyone walks out (and drowns if the tile is now water).
+            this.setClaim(building, 0);
+            this.releaseWalker(building, building.population);
+            return false;
+        }
+
+        if (allowed < building.level) {
+            // Shrink: a smaller claim is always free. People who no longer fit walk out.
+            this.resize(building, allowed);
+            const excess = building.population - building.capacity;
+            if (excess > 0) {
+                building.population -= excess;
+                this.releaseWalker(building, excess);
+            }
+            return true;
+        }
+
+        // Grow, as far as the neighbours' claims allow.
         const level = this.fittingLevel(building.tx, building.ty, allowed, building.id);
-        if (level <= building.level) return;
+        if (level > building.level) this.resize(building, level);
+        return true;
+    }
+
+    private resize(building: Building, level: BuildingLevel): void {
         this.setClaim(building, 0);
         building.level = level;
         this.setClaim(building, building.id);
     }
 
-    /** Half the people leave as one walker, starting on the building's own tile. */
-    private releaseWalker(building: Building): void {
-        // Never release into water. (Buildings on sunk land are cleared up separately.)
-        if (!isLandTile(this.heightmap, building.tx, building.ty)) return;
-        const leaving = building.releaseHalf();
-        if (leaving === 0) return;
-        const walker = new Walker(this.nextWalkerId++, building.tx, building.ty, leaving);
+    /**
+     * `people` leave the building as one walker starting on its tile. If that
+     * tile is water they drown, and nobody is added.
+     */
+    private releaseWalker(building: Building, people: number): void {
+        if (people <= 0 || !isLandTile(this.heightmap, building.tx, building.ty)) return;
+        const walker = new Walker(this.nextWalkerId++, building.tx, building.ty, people);
         walker.settleDelay = NEW_WALKER_SETTLE_DELAY;
         this.walkers.push(walker);
     }
