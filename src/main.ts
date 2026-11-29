@@ -7,6 +7,7 @@ import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
 import { WalkerView } from './render/walkerView';
 import { BuildingView } from './render/buildingView';
+import { Hud } from './ui/hud';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 
@@ -42,6 +43,8 @@ const walkerView = new WalkerView();
 scene.add(walkerView.object);
 const buildingView = new BuildingView();
 scene.add(buildingView.object);
+
+const hud = new Hud();
 
 // Dev builds only: expose the world for poking at from the browser console.
 // After editing world.heightmap by hand, call terrain.update(world.heightmap).
@@ -109,8 +112,9 @@ canvas.addEventListener('pointerup', (e) => {
     if (!corner) return;
     const action = e.button === 0 ? 'raise' : e.button === 2 ? 'lower' : null;
     if (!action) return;
-    // Costs mana; refused (for now silently) when there isn't enough.
+    // Costs mana; refused when there isn't enough.
     const result = world.terraform(corner.x, corner.y, action);
+    if (!result.ok) hud.flashNotEnoughMana();
     if (result.ok && result.cost > 0) {
         terrain.update(heightmap);
         marker.show(heightmap, corner);
@@ -134,6 +138,7 @@ renderer.setAnimationLoop((now) => {
     simLoop.advance(elapsed); // has its own cap on catch-up ticks
     walkerView.update(world, simLoop.alpha);
     buildingView.update(world);
+    hud.update(world, now);
     keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();
     renderer.render(scene, camera);
