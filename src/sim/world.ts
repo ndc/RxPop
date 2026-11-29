@@ -41,5 +41,17 @@ export class World {
     step(): void {
         this.tick++;
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
+        this.drownWalkers();
+    }
+
+    /** Remove walkers standing on a tile that is no longer land. Returns how many drowned. */
+    private drownWalkers(): number {
+        const before = this.walkers.length;
+        let kept = 0;
+        for (const walker of this.walkers) {
+            if (isLandTile(this.heightmap, walker.tileX, walker.tileY)) this.walkers[kept++] = walker;
+        }
+        this.walkers.length = kept;
+        return before - kept;
     }
 }

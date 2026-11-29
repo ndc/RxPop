@@ -99,3 +99,69 @@ describe('World walkers', () => {
         expect(run()).toEqual(run());
     });
 });
+
+describe('walkers and changing terrain', () => {
+    it('drowns a walker when its tile is lowered into the sea', () => {
+        const world = new World(plateau(10, 2), 1);
+        world.walkers.push(new Walker(1, 4, 4));
+        world.heightmap.lower(4, 4); // one corner of tile (4,4) goes to sea level
+        world.step();
+        expect(world.walkers).toHaveLength(0);
+    });
+
+    it('keeps other walkers alive when one drowns', () => {
+        const world = new World(plateau(12, 2), 1);
+        world.walkers.push(new Walker(1, 3, 3), new Walker(2, 8, 8));
+        world.heightmap.lower(3, 3);
+        world.step();
+        expect(world.walkers.map((w) => w.id)).toEqual([2]);
+    });
+
+    it('turns back when the tile ahead becomes water', () => {
+        const world = new World(plateau(10, 2), 1);
+        const walker = new Walker(1, 4, 4);
+        world.walkers.push(walker);
+        walker.targetTx = 5; // heading east
+        walker.targetTy = 4;
+        world.step();
+        expect(walker.x).toBeGreaterThan(4.5);
+
+        // Sink the far side of tile (5,4); the walker's own tile (4,4) stays land.
+        world.heightmap.lower(6, 4);
+        world.heightmap.lower(6, 5);
+        expect(isLandTile(world.heightmap, 5, 4)).toBe(false);
+        expect(isLandTile(world.heightmap, 4, 4)).toBe(true);
+
+        for (let i = 0; i < 200; i++) world.step();
+        expect(world.walkers).toHaveLength(1);
+        expect(isLandTile(world.heightmap, walker.tileX, walker.tileY)).toBe(true);
+    });
+
+    it('rides up with the land when it is raised', () => {
+        const world = new World(plateau(10, 2), 1);
+        const walker = new Walker(1, 4, 4);
+        world.walkers.push(walker);
+        world.heightmap.raise(4, 4);
+        world.step();
+        expect(world.walkers).toHaveLength(1);
+    });
+
+    it('survivors are always on land while the terrain is reshaped', () => {
+        const world = new World(generateIsland(32, 8), 8);
+        world.spawnWalkers(30);
+        const rand = mulberry32(80);
+        const corners = world.heightmap.corners;
+        for (let tick = 0; tick < 1500; tick++) {
+            if (tick % 3 === 0) {
+                const x = Math.floor(rand() * corners);
+                const y = Math.floor(rand() * corners);
+                if (rand() < 0.5) world.heightmap.raise(x, y);
+                else world.heightmap.lower(x, y);
+            }
+            world.step();
+            for (const w of world.walkers) {
+                expect(isLandTile(world.heightmap, w.tileX, w.tileY), `walker ${w.id} at tick ${tick}`).toBe(true);
+            }
+        }
+    });
+});

@@ -70,6 +70,15 @@ export class Walker {
         this.prevX = this.x;
         this.prevY = this.y;
 
+        // The land may have changed since this target was picked. If the tile
+        // ahead is now water, head back to the centre of the tile we're on.
+        if (!isLandTile(map, this.targetTx, this.targetTy)) {
+            this.targetTx = this.tileX;
+            this.targetTy = this.tileY;
+            this.headingX = this.headingY = 0;
+            this.waitTicks = 0;
+        }
+
         if (this.waitTicks > 0) {
             this.waitTicks--;
             return;

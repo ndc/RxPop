@@ -84,6 +84,12 @@ export class WalkerView {
         }
         this.mesh.count = walkers.length;
         this.mesh.instanceMatrix.needsUpdate = true;
+
+        // Forget the facing of walkers that are gone (drowned).
+        if (this.yaw.size > walkers.length) {
+            const alive = new Set(walkers.map((w) => w.id));
+            for (const id of this.yaw.keys()) if (!alive.has(id)) this.yaw.delete(id);
+        }
     }
 
     dispose(): void {
