@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import * as rx from 'rxjs';
 import { generateIsland } from './sim/heightmap';
 import { type Outcome, World } from './sim/world';
 import { type Controller, PLAYER, RIVAL } from './sim/tribe';
@@ -56,6 +55,13 @@ const SPEEDS = [0.25, 0.5, 1, 2, 4];
  * removes every trace (UI, listeners, GPU resources, scripts), so a new game
  * can start on the same page.
  */
+/** The page's one WebGL renderer; every game draws with it. */
+export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    return renderer;
+}
+
 export class Game {
     readonly world: World;
     private readonly scene = new THREE.Scene();
@@ -96,6 +102,8 @@ export class Game {
         private readonly renderer: THREE.WebGLRenderer,
         private readonly canvas: HTMLCanvasElement,
         readonly options: GameOptions,
+        /** The RxJS library, handed to god scripts as `rx` (loaded separately to keep the first download small). */
+        private readonly rx: unknown,
     ) {
         const { mapSize, seed } = options;
         this.ui.className = 'game-ui';
@@ -136,7 +144,7 @@ export class Game {
         }
 
         // Computer-controlled tribes are played by god scripts (src/scripts), given RxJS as `rx`.
-        this.scriptHosts = startScripts(world, rx);
+        this.scriptHosts = startScripts(world, this.rx);
 
         // Each tick's events become short visual effects and, where they matter to you, alerts.
         this.simLoop = new FixedStepLoop(() => {
@@ -179,7 +187,7 @@ export class Game {
         this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
-        this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, leftColumn);
+        this.scriptPanel = new ScriptPanel(world.god(PLAYER), this.rx, PERSONA_SCRIPTS.builder, leftColumn);
         this.gameOver = new GameOverScreen(() => options.onPlayAgain(), this.ui);
         this.minimap = new Minimap(mapSize, (tx, ty) => this.focusOn(tx, ty), this.ui);
         this.saveDialog = new SaveDialog((slot) => this.save(slot), new SaveSlots(), this.ui);

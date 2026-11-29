@@ -63,6 +63,7 @@ export class StartMenu {
                     </select>
                 </label>
                 <button type="submit" class="menu-start">Start</button>
+                <div class="menu-status" data-id="status" role="status"></div>
                 <div class="menu-saves" data-id="saves"></div>
             </form>`;
         parent.appendChild(this.root);
@@ -88,6 +89,12 @@ export class StartMenu {
 
     hide(): void {
         this.root.hidden = true;
+    }
+
+    /** A short message under Start, e.g. "Loading…"; empty to clear. Start is disabled while it shows. */
+    setStatus(text: string): void {
+        (this.root.querySelector('[data-id="status"]') as HTMLElement).textContent = text;
+        (this.root.querySelector('.menu-start') as HTMLButtonElement).disabled = text !== '';
     }
 
     /** "Continue" buttons for every saved game. Running scripts restart when a game is loaded. */

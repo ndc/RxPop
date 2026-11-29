@@ -1,39 +1,54 @@
-import * as THREE from 'three';
-import { Game, type GameOptions } from './game';
+// The page opens on the menu straight away. The game itself (Three.js and the
+// simulation) and RxJS for god scripts are separate downloads that start in the
+// background now, so they are usually ready by the time you press Start.
+import type { Game, GameOptions } from './game';
+import type * as THREE from 'three';
 import { PERSONA_SCRIPTS } from './scripts';
 import { SaveSlots } from './save/slots';
 import { StartMenu } from './ui/menu';
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
-// One renderer (one WebGL context) for the whole page; each game draws with it.
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const engine = Promise.all([import('./game'), import('rxjs')]);
 
 const slots = new SaveSlots();
 let game: Game | null = null;
+let renderer: THREE.WebGLRenderer | null = null;
 
 // The start menu starts a new island or continues a save; "Play again" comes back to it.
 const menu = new StartMenu(
     Object.keys(PERSONA_SCRIPTS),
-    (choice) => startGame({ ...choice, onPlayAgain: backToMenu }),
+    (choice) => void startGame({ ...choice, onPlayAgain: backToMenu }),
     (slot) => {
         const file = slots.load(slot);
-        if (file) startGame({ ...file.options, snapshot: file.world, onPlayAgain: backToMenu });
+        if (file) void startGame({ ...file.options, snapshot: file.world, onPlayAgain: backToMenu });
     },
     slots,
 );
 
-function startGame(options: GameOptions): void {
+async function startGame(options: GameOptions): Promise<void> {
+    menu.setStatus('Loading…');
+    let loaded: Awaited<typeof engine>;
+    try {
+        loaded = await engine;
+    } catch (error) {
+        console.error(error);
+        menu.setStatus('The game could not be loaded. Check your connection and reload the page.');
+        return;
+    }
+    const [{ Game, createRenderer }, rx] = loaded;
+    menu.setStatus('');
     menu.hide();
     game?.dispose();
-    game = new Game(renderer, canvas, options);
+    // One renderer (one WebGL context) for the whole page; each game draws with it.
+    renderer ??= createRenderer(canvas);
+    game = new Game(renderer, canvas, options, rx);
     game.start();
 }
 
 function backToMenu(): void {
     game?.dispose();
     game = null;
-    renderer.clear();
+    renderer?.clear();
     menu.show();
 }
 
