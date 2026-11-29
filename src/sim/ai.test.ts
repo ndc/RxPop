@@ -1,19 +1,36 @@
 import { describe, expect, it } from 'vitest';
+import * as rx from 'rxjs';
 import { Heightmap, generateIsland } from './heightmap';
 import { BuildingLevel } from './flatness';
 import { Walker } from './walker';
 import { World } from './world';
 import { MAX_MANA } from './mana';
-import { AiGod, PERSONAS, type Persona, getPersona } from './ai';
 import { type Controller, PLAYER, RIVAL } from './tribe';
+import { startScripts } from '../script/host';
+import builderSource from '../scripts/builder.js?raw';
 
 const HUMAN_AND_BUILDER: Controller[] = [{ kind: 'human' }, { kind: 'ai', persona: 'builder' }];
+
+/** A persona constant from the builder script, so the tests follow the script. */
+function builderConstant(name: string): number {
+    const match = builderSource.match(new RegExp(`const ${name} = (\\d+(?:\\.\\d+)?)`));
+    if (!match) throw new Error(`builder.js has no ${name}`);
+    return Number(match[1]);
+}
+const THINK_EVERY = builderConstant('THINK_EVERY');
+const MANA_RESERVE = builderConstant('MANA_RESERVE');
+
+/** Start the AI scripts of a world (the game does this in main.ts). */
+function withScripts(world: World): World {
+    startScripts(world, rx);
+    return world;
+}
 
 /** A rival hut on the lone flat tile (7,7) of an otherwise sea-level map, with plenty of mana. */
 function rivalHutWorld(controllers = HUMAN_AND_BUILDER): World {
     const map = new Heightmap(16);
     for (const [x, y] of [[7, 7], [8, 7], [7, 8], [8, 8]]) map.raise(x, y);
-    const world = new World(map, 3, controllers);
+    const world = withScripts(new World(map, 3, controllers));
     world.walkers.push(new Walker(1, 7, 7, 1, RIVAL));
     world.step();
     expect(world.buildings[0]?.level).toBe(BuildingLevel.Hut);
@@ -21,22 +38,20 @@ function rivalHutWorld(controllers = HUMAN_AND_BUILDER): World {
     return world;
 }
 
-describe('personas', () => {
-    it('a world creates an AI god for each AI tribe', () => {
+describe('AI tribes run their persona script', () => {
+    it('an AI tribe is played by the script of its persona', () => {
         const world = new World(new Heightmap(8), 1, HUMAN_AND_BUILDER);
-        expect(world.ais).toHaveLength(1);
-        expect(world.ais[0].tribe).toBe(RIVAL);
-        expect(world.ais[0].persona).toBe(PERSONAS.builder);
+        const hosts = startScripts(world, rx);
+        expect(hosts.map((h) => [h.tribe, h.state])).toEqual([[RIVAL, 'running']]);
     });
 
     it('rejects an unknown persona', () => {
-        expect(() => getPersona('nobody')).toThrow(RangeError);
-        expect(() => new World(new Heightmap(8), 1, [{ kind: 'human' }, { kind: 'ai', persona: 'nobody' }]))
-            .toThrow(RangeError);
+        const world = new World(new Heightmap(8), 1, [{ kind: 'human' }, { kind: 'ai', persona: 'nobody' }]);
+        expect(() => startScripts(world, rx)).toThrow(RangeError);
     });
 });
 
-describe('AiGod', () => {
+describe('the builder script', () => {
     it('levels the land around its building so it grows', () => {
         const world = rivalHutWorld();
         for (let i = 0; i < 600; i++) world.step();
@@ -54,21 +69,20 @@ describe('AiGod', () => {
     });
 
     it('keeps its mana reserve and never goes negative', () => {
-        const world = new World(generateIsland(48, 7), 7, HUMAN_AND_BUILDER);
+        const world = withScripts(new World(generateIsland(48, 7), 7, HUMAN_AND_BUILDER));
         world.spawnWalkers(10, RIVAL);
-        const reserve = PERSONAS.builder.manaReserve;
         for (let i = 0; i < 2000; i++) {
             const before = world.tribes[RIVAL].mana;
             world.step();
             const after = world.tribes[RIVAL].mana;
-            // Mana may only drop when it was above the reserve, and never below it by spending.
-            if (after < before) expect(after).toBeGreaterThanOrEqual(reserve - 1e-9);
+            // Mana may only drop by spending, and spending never goes below the reserve.
+            if (after < before) expect(after).toBeGreaterThanOrEqual(MANA_RESERVE - 1e-9);
             expect(after).toBeGreaterThanOrEqual(0);
         }
     });
 
     it('never damages a building', () => {
-        const world = new World(generateIsland(48, 9), 9, HUMAN_AND_BUILDER);
+        const world = withScripts(new World(generateIsland(48, 9), 9, HUMAN_AND_BUILDER));
         world.spawnWalkers(15, RIVAL);
         world.spawnWalkers(15, PLAYER);
         for (let i = 0; i < 300; i++) world.step(); // let both tribes settle
@@ -86,18 +100,14 @@ describe('AiGod', () => {
                 levels.set(b.id, b.level);
             }
         }
-        for (const id of levels.keys()) {
-            // Buildings never vanish (they don't drown or get knocked down by the AI).
-            expect(world.buildings.some((b) => b.id === id)).toBe(true);
-        }
+        for (const id of levels.keys()) expect(world.buildings.some((b) => b.id === id)).toBe(true);
     });
 
     it('different personas play differently', () => {
-        // A miser keeps so much in reserve that it never acts.
-        const miser: Persona = { ...PERSONAS.builder, manaReserve: MAX_MANA + 1 };
+        // A miser: the same script with a reserve so big it never spends.
+        const miserSource = builderSource.replace(/const MANA_RESERVE = \d+/, 'const MANA_RESERVE = 100000');
         const builderWorld = rivalHutWorld();
-        const miserWorld = rivalHutWorld();
-        (miserWorld.ais as AiGod[])[0] = new AiGod(RIVAL, miser);
+        const miserWorld = rivalHutWorld([{ kind: 'human' }, { kind: 'script', source: miserSource }]);
         const before = miserWorld.heightmap.clone();
         for (let i = 0; i < 200; i++) {
             builderWorld.step();
@@ -111,12 +121,11 @@ describe('AiGod', () => {
         expect(builderWorld.tribes[RIVAL].mana).toBeLessThan(miserWorld.tribes[RIVAL].mana);
     });
 
-    it('acts only every thinkInterval ticks', () => {
+    it(`acts at most once every ${THINK_EVERY} ticks`, () => {
         const world = rivalHutWorld();
-        const interval = PERSONAS.builder.thinkInterval;
         let actions = 0;
         let last = world.tribes[RIVAL].mana;
-        for (let i = 0; i < interval * 20; i++) {
+        for (let i = 0; i < THINK_EVERY * 20; i++) {
             world.step();
             const now = world.tribes[RIVAL].mana;
             if (now < last) actions++;
@@ -124,5 +133,24 @@ describe('AiGod', () => {
         }
         expect(actions).toBeGreaterThan(0);
         expect(actions).toBeLessThanOrEqual(20);
+    });
+});
+
+describe('levelling helpers through GodApi', () => {
+    it('only offers edits for the god\'s own buildings', () => {
+        const world = rivalHutWorld();
+        const [hut] = world.god(RIVAL).myBuildings();
+        expect(world.god(RIVAL).levellingCandidates(hut).length).toBeGreaterThan(0);
+        expect(world.god(PLAYER).levellingCandidates(hut)).toEqual([]);
+    });
+
+    it('respects the cost limit and reports room to grow', () => {
+        const world = rivalHutWorld();
+        const [hut] = world.god(RIVAL).myBuildings();
+        const edits = world.god(RIVAL).levellingCandidates(hut, 1);
+        for (const e of edits) {
+            expect(e.cost).toBeLessThanOrEqual(1);
+            expect(e.room).toBe(BuildingLevel.Castle - BuildingLevel.Hut);
+        }
     });
 });

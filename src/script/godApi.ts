@@ -5,6 +5,7 @@ import type { RaidResult } from '../sim/combat';
 import { RAID_AFTER_TICKS } from '../sim/combat';
 import { BuildingLevel, buildingLevel } from '../sim/flatness';
 import { GodEmitter } from './emitter';
+import { type Edit, type LevellingEdit, levellingEdits, settlingEdits } from '../sim/ai';
 
 /** Actions (raise, lower, cast) a god may take per tick. Extra calls are refused. */
 export const ACTIONS_PER_TICK = 3;
@@ -165,6 +166,30 @@ export class GodApi {
         if (current < 0) return { ok: false, cost: 0, reason: 'target' };
         if (current === h) return { ok: true, cost: 0 };
         return current < h ? this.raise(x, y) : this.lower(x, y);
+    }
+
+    /**
+     * Safe one-step edits that level the land around one of your buildings so it
+     * can grow, each with its mana `cost` and the levels of `room` left to grow.
+     * Edits that would touch another building's land are never offered.
+     */
+    levellingCandidates(building: BuildingInfo, maxCost = Infinity): LevellingEdit[] {
+        const b = this.world.buildings.find((x) => x.id === building.id && x.tribe === this.tribe);
+        return b ? levellingEdits(this.world, b, maxCost) : [];
+    }
+
+    /** Safe one-step edits that would help flatten the tile under one of your walkers. */
+    settlingCandidates(walker: WalkerInfo, maxCost = Infinity): Edit[] {
+        const w = this.world.walkers.find((x) => x.id === walker.id && x.tribe === this.tribe);
+        return w ? settlingEdits(this.world, w, maxCost) : [];
+    }
+
+    /**
+     * A random number in [0, 1) from the game's seeded generator. Use this,
+     * not Math.random, so games replay exactly.
+     */
+    random(): number {
+        return this.world.random();
     }
 
     /** Write a line to this god's log (shown in the script panel). */
