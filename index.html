@@ -35,6 +35,23 @@
       .hud-rival { font-size: 12px; opacity: 0.9; }
       .hud-rival i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 
+      .power-bar {
+        position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+        display: flex; gap: 6px; padding: 6px; border-radius: 10px;
+        background: rgba(12, 22, 34, 0.72); max-width: calc(100vw - 32px); overflow-x: auto;
+      }
+      .power-bar button {
+        display: grid; justify-items: center; gap: 1px; min-width: 76px; padding: 6px 8px;
+        border: 1px solid transparent; border-radius: 7px; cursor: pointer;
+        background: rgba(255, 255, 255, 0.06); color: #eef3f8; font: 12px/1.2 system-ui, sans-serif;
+      }
+      .power-bar button:hover { background: rgba(255, 255, 255, 0.14); }
+      .power-bar button.selected { border-color: #ffd76a; background: rgba(255, 215, 106, 0.16); }
+      .power-bar button.unaffordable { opacity: 0.45; }
+      .pb-icon { font-size: 18px; line-height: 20px; }
+      .pb-label { font-weight: 600; }
+      .pb-meta { font-size: 10px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+
       .game-over {
         position: fixed; inset: 0; display: grid; place-items: center;
         background: rgba(6, 12, 20, 0.55); font-family: system-ui, sans-serif;
