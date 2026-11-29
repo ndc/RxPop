@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Heightmap, generateIsland } from './heightmap';
 import { BuildingLevel } from './flatness';
 import { Building, capacity } from './building';
-import { Walker } from './walker';
 import { World } from './world';
 import { MANA_PER_PERSON_PER_TICK, STARTING_MANA } from './mana';
 import { type Controller, PLAYER, RIVAL } from './tribe';
+import { findStartPositions } from './startPositions';
+import { Walker, isLandTile } from './walker';
 
 const TWO_TRIBES: Controller[] = [{ kind: 'human' }, { kind: 'ai', persona: 'builder' }];
 
@@ -100,5 +101,44 @@ describe('tribes', () => {
         world.spawnWalkers(5, RIVAL);
         expect(world.walkers).toHaveLength(5);
         for (const w of world.walkers) expect(w.tribe).toBe(RIVAL);
+    });
+});
+
+describe('starting positions', () => {
+    it('finds two land tiles far apart on the island', () => {
+        const map = generateIsland(48, 7);
+        const starts = findStartPositions(map)!;
+        expect(starts).not.toBeNull();
+        const [a, b] = starts;
+        expect(isLandTile(map, a.tx, a.ty)).toBe(true);
+        expect(isLandTile(map, b.tx, b.ty)).toBe(true);
+        expect(Math.hypot(a.tx - b.tx, a.ty - b.ty)).toBeGreaterThan(map.size * 0.35);
+    });
+
+    it('returns null when there is not enough land', () => {
+        expect(findStartPositions(new Heightmap(8))).toBeNull();
+    });
+
+    it('spawns a tribe\'s walkers on land near its starting point', () => {
+        const map = generateIsland(48, 7);
+        const world = new World(map, 7, TWO_TRIBES);
+        const [, rivalStart] = findStartPositions(map)!;
+        expect(world.spawnWalkersNear(10, RIVAL, rivalStart.tx, rivalStart.ty)).toBe(10);
+        for (const w of world.walkers) {
+            expect(w.tribe).toBe(RIVAL);
+            expect(isLandTile(map, w.tileX, w.tileY)).toBe(true);
+            expect(Math.abs(w.tileX - rivalStart.tx)).toBeLessThanOrEqual(12);
+            expect(Math.abs(w.tileY - rivalStart.ty)).toBeLessThanOrEqual(12);
+        }
+    });
+
+    it('widens the search when the land near the point is small', () => {
+        // A tiny 2×2 islet far from a bigger landmass: asking for 10 walkers there
+        // still places them all, some on the bigger land.
+        const map = new Heightmap(30);
+        for (let y = 2; y <= 4; y++) for (let x = 2; x <= 4; x++) map.raise(x, y);
+        for (let y = 10; y <= 25; y++) for (let x = 10; x <= 25; x++) map.raise(x, y);
+        const world = new World(map, 1, TWO_TRIBES);
+        expect(world.spawnWalkersNear(10, PLAYER, 3, 3, 2)).toBe(10);
     });
 });
