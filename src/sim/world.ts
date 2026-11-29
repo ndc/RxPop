@@ -8,7 +8,9 @@ import {
 } from './mana';
 import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
 import { AiGod, getPersona } from './ai';
-import { RAID_RETARGET_TICKS, chooseRaidTargets, raid, resolveWalkerFights } from './combat';
+import {
+    RAID_RETARGET_TICKS, type RaidResult, chooseRaidTargets, raid, resolveWalkerFights,
+} from './combat';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
@@ -16,6 +18,14 @@ export const NEW_WALKER_SETTLE_DELAY = 30;
 export const SETTLE_SPACING = 1;
 /** Ticks a walker can go without a home before losing one of its people (10 ticks = 1 s). */
 export const WALKER_FADE_TICKS = 150;
+
+/**
+ * Something worth showing that happened during the last tick. Positions are in
+ * tile coordinates. The renderer turns these into short visual effects.
+ */
+export type GameEvent =
+    | { kind: 'fight'; x: number; y: number }
+    | { kind: 'raid'; tx: number; ty: number; result: RaidResult; attacker: TribeId };
 
 export type Outcome =
     | { over: false }
@@ -36,6 +46,8 @@ export class World {
     readonly tribes: TribeState[];
     /** The gods of the computer-controlled tribes. They act inside `step()`. */
     readonly ais: AiGod[];
+    /** What happened during the last `step()`; cleared at the start of each step. */
+    readonly events: GameEvent[] = [];
     /** Seeded random source for everything in the simulation. Never use Math.random in sim code. */
     readonly random: () => number;
     private nextWalkerId = 1;
@@ -97,6 +109,7 @@ export class World {
     /** Advance the simulation by one tick. */
     step(): void {
         this.tick++;
+        this.events.length = 0;
         for (const ai of this.ais) ai.step(this);
         if (this.tick % RAID_RETARGET_TICKS === 0) chooseRaidTargets(this.walkers, this.buildings);
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
@@ -239,7 +252,9 @@ export class World {
 
     /** Enemy walkers that meet fight; the dead are removed. */
     private fightWalkers(): void {
-        const survivors = resolveWalkerFights(this.walkers, this.heightmap.size);
+        const survivors = resolveWalkerFights(this.walkers, this.heightmap.size, (a, b) => {
+            this.events.push({ kind: 'fight', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        });
         if (survivors.length === this.walkers.length) return;
         this.walkers.length = 0;
         this.walkers.push(...survivors);
@@ -258,7 +273,10 @@ export class World {
             const building = this.buildings.find((b) => b.id === id);
             if (!building || building.tribe === walker.tribe) continue;
             attacked = true;
-            if (raid(walker, building) === 'razed') {
+            const attacker = walker.tribe;
+            const result = raid(walker, building);
+            this.events.push({ kind: 'raid', tx: building.tx, ty: building.ty, result, attacker });
+            if (result === 'razed') {
                 this.setClaim(building, 0);
                 this.buildings.splice(this.buildings.indexOf(building), 1);
             }

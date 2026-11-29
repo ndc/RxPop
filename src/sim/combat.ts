@@ -71,7 +71,11 @@ export function fight(a: Walker, b: Walker): void {
  * order is the walkers' array order, so results are deterministic.
  * Returns the walkers that survive.
  */
-export function resolveWalkerFights(walkers: Walker[], mapSize: number): Walker[] {
+export function resolveWalkerFights(
+    walkers: Walker[],
+    mapSize: number,
+    onFight?: (a: Walker, b: Walker) => void,
+): Walker[] {
     const buckets = new Map<number, Walker[]>();
     for (const w of walkers) {
         const key = w.tileY * mapSize + w.tileX;
@@ -90,6 +94,7 @@ export function resolveWalkerFights(walkers: Walker[], mapSize: number): Walker[
                 for (const b of buckets.get(ty * mapSize + tx) ?? []) {
                     if (b === a || b.tribe === a.tribe || b.strength <= 0) continue;
                     if (Math.hypot(a.x - b.x, a.y - b.y) >= FIGHT_DISTANCE) continue;
+                    onFight?.(a, b);
                     fight(a, b);
                     if (a.strength <= 0) break;
                 }

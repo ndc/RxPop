@@ -10,6 +10,7 @@ import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
 import { WalkerView } from './render/walkerView';
 import { BuildingView } from './render/buildingView';
+import { EffectsView } from './render/effects';
 import { Hud } from './ui/hud';
 import { GameOverScreen } from './ui/gameOver';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
@@ -38,7 +39,11 @@ scene.add(sun);
 // --- World ---------------------------------------------------------------
 const world = new World(generateIsland(MAP_SIZE, SEED), SEED, TRIBES);
 const heightmap = world.heightmap;
-const simLoop = new FixedStepLoop(() => world.step());
+// Each tick's events (fights, raids) become short visual effects.
+const simLoop = new FixedStepLoop(() => {
+    world.step();
+    effects.addEvents(world);
+});
 const terrain = new TerrainMesh(heightmap);
 scene.add(terrain.mesh);
 scene.add(createWater(MAP_SIZE, SEABED_COLOUR));
@@ -54,6 +59,8 @@ const walkerView = new WalkerView();
 scene.add(walkerView.object);
 const buildingView = new BuildingView();
 scene.add(buildingView.object);
+const effects = new EffectsView();
+scene.add(effects.object);
 
 const hud = new Hud();
 // Restarting simply reloads the page: a fresh world with the same seed.
@@ -176,6 +183,7 @@ renderer.setAnimationLoop((now) => {
     walkerView.update(world, simLoop.alpha);
     buildingView.update(world);
     hud.update(world, now);
+    effects.update(Math.min(elapsed, 0.1));
     keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();
     updateHover();
