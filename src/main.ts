@@ -15,6 +15,7 @@ import { Hud } from './ui/hud';
 import { GameOverScreen } from './ui/gameOver';
 import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
 import { BeaconView } from './render/beaconView';
+import { AlertFeed, alertsFor } from './ui/alerts';
 import { type Action, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
@@ -46,6 +47,7 @@ const heightmap = world.heightmap;
 const simLoop = new FixedStepLoop(() => {
     world.step();
     effects.addEvents(world);
+    for (const alert of alertsFor(world.events, PLAYER)) alertFeed.push(alert, performance.now());
 });
 const terrain = new TerrainMesh(heightmap);
 scene.add(terrain.mesh);
@@ -102,6 +104,17 @@ controls.addEventListener('change', () => {
 });
 controls.update();
 const keyboardCamera = new KeyboardCamera(camera, controls);
+
+/** Slide the camera so it looks at tile (tx, ty), keeping its angle and distance. */
+function focusOn(tx: number, ty: number): void {
+    const target = new THREE.Vector3(tx + 0.5 - MAP_SIZE / 2, 0, ty + 0.5 - MAP_SIZE / 2);
+    camera.position.add(target.clone().sub(controls.target));
+    controls.target.copy(target);
+}
+
+// Messages about things that matter to you (raids on your buildings, rival
+// powers); click one to look at where it happened.
+const alertFeed = new AlertFeed(focusOn);
 
 // --- Terraforming input --------------------------------------------------
 // A click (press and release without moving) shapes the land: left raises,
@@ -233,6 +246,7 @@ renderer.setAnimationLoop((now) => {
     powerBar.updateAffordable(world.mana);
     beaconView.update(world, now / 1000);
     effects.update(Math.min(elapsed, 0.1));
+    alertFeed.update(now);
     keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
     controls.update();
     updateHover();
