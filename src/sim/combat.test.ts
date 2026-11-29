@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Heightmap, generateIsland } from './heightmap';
+import { Heightmap, generateIsland, mulberry32 } from './heightmap';
 import { Walker } from './walker';
 import { World } from './world';
-import { FIGHT_DISTANCE, fight, resolveWalkerFights } from './combat';
+import {
+    FIGHT_DISTANCE, RAID_AFTER_TICKS, RAID_RANGE, chooseRaidTargets, fight, resolveWalkerFights,
+} from './combat';
+import { Building } from './building';
+import { BuildingLevel } from './flatness';
 import { type Controller, PLAYER, RIVAL } from './tribe';
 
 const TWO_HUMANS: Controller[] = [{ kind: 'human' }, { kind: 'human' }];
@@ -191,5 +195,91 @@ describe('raiding buildings', () => {
         expect(hut.tribe).toBe(RIVAL);
         while (world.walkers.length === 0) world.step();
         for (const w of world.walkers) expect(w.tribe).toBe(RIVAL);
+    });
+});
+
+describe('seeking and raiding', () => {
+    /** A 16-tile map that is all land but nowhere flat, so walkers can't settle. */
+    function bumpy(): Heightmap {
+        const map = new Heightmap(16);
+        for (let y = 1; y <= 15; y++) for (let x = 1; x <= 15; x++) map.raise(x, y);
+        for (let y = 2; y < 15; y++) for (let x = 2; x < 15; x++) if ((x + y) % 2 === 0) map.raise(x, y);
+        return map;
+    }
+
+    /** Steps a lone walker until it stands on (tx, ty); returns the ticks taken, or -1. */
+    function ticksToReach(map: Heightmap, w: Walker, tx: number, ty: number, limit: number): number {
+        const rand = mulberry32(9);
+        for (let t = 1; t <= limit; t++) {
+            w.step(map, rand);
+            if (w.tileX === tx && w.tileY === ty) return t;
+        }
+        return -1;
+    }
+
+    it('a seeking walker heads straight for its goal', () => {
+        const map = bumpy();
+        const w = new Walker(1, 3, 3);
+        w.seek(12, 12);
+        const ticks = ticksToReach(map, w, 12, 12, 400);
+        expect(ticks).toBeGreaterThan(0);
+        expect(ticks).toBeLessThan(160); // 9 diagonal tiles at ~14 ticks each, no wandering
+    });
+
+    it('finds its way around water in the way', () => {
+        const map = bumpy();
+        // A wall of water down x = 8 from the top edge to y = 11, leaving a way round below.
+        for (let y = 0; y <= 11; y++) while (map.lower(8, y));
+        const w = new Walker(1, 4, 5);
+        w.seek(12, 5);
+        expect(ticksToReach(map, w, 12, 5, 3000)).toBeGreaterThan(0);
+    });
+
+    it('stops seeking once it arrives', () => {
+        const map = bumpy();
+        const w = new Walker(1, 5, 5);
+        w.seek(7, 5);
+        ticksToReach(map, w, 7, 5, 100);
+        for (let i = 0; i < 20; i++) w.step(map, mulberry32(1));
+        expect(w.seeking).toBeNull();
+    });
+
+    it('raiders target the nearest enemy building in range', () => {
+        const near = new Building(1, 10, 10, BuildingLevel.Hut, 1, RIVAL);
+        const far = new Building(2, 14, 14, BuildingLevel.Hut, 1, RIVAL);
+        const own = new Building(3, 6, 6, BuildingLevel.Hut, 1, PLAYER);
+        const w = new Walker(4, 5, 5);
+        w.homelessTicks = RAID_AFTER_TICKS;
+        chooseRaidTargets([w], [far, own, near]);
+        expect(w.seeking).toEqual({ tx: 10, ty: 10 });
+    });
+
+    it('only walkers homeless long enough go raiding, and only within range', () => {
+        const target = new Building(1, 10, 10, BuildingLevel.Hut, 1, RIVAL);
+        const fresh = new Walker(2, 9, 9);
+        fresh.homelessTicks = RAID_AFTER_TICKS - 1;
+        const distant = new Walker(3, 10 + RAID_RANGE + 1, 10);
+        distant.homelessTicks = RAID_AFTER_TICKS;
+        chooseRaidTargets([fresh, distant], [target]);
+        expect(fresh.seeking).toBeNull();
+        expect(distant.seeking).toBeNull();
+    });
+
+    it('homeless walkers march on and capture a nearby enemy building', () => {
+        const map = bumpy();
+        // Make tile (12,12) flat at height 2 so the player can settle a hut there.
+        map.raise(13, 12);
+        map.raise(12, 13);
+        const world = new World(map, 1, TWO_HUMANS);
+        world.walkers.push(new Walker(1, 12, 12, 1, PLAYER));
+        world.step();
+        const hut = world.buildings[0];
+        expect(hut.tribe).toBe(PLAYER);
+
+        const raider = new Walker(2, 4, 4, 6, RIVAL);
+        raider.homelessTicks = RAID_AFTER_TICKS;
+        world.walkers.push(raider);
+        for (let i = 0; i < 400 && hut.tribe === PLAYER; i++) world.step();
+        expect(hut.tribe).toBe(RIVAL);
     });
 });
