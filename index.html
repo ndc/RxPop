@@ -35,6 +35,20 @@
       .hud-rival { font-size: 12px; opacity: 0.9; }
       .hud-rival i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 
+      .alerts {
+        position: fixed; top: 12px; right: 12px; width: 260px; max-width: calc(100vw - 32px);
+        display: flex; flex-direction: column; gap: 6px; align-items: stretch;
+      }
+      .alert {
+        padding: 8px 12px; border: 0; border-left: 4px solid; border-radius: 6px; cursor: pointer;
+        background: rgba(12, 22, 34, 0.82); color: #eef3f8; text-align: left;
+        font: 13px/1.35 system-ui, sans-serif; transition: opacity 0.3s;
+      }
+      .alert:hover { background: rgba(28, 42, 60, 0.9); }
+      .alert-bad { border-color: #ff6a5a; }
+      .alert-good { border-color: #ffd76a; }
+      .alert-info { border-color: #8fb8ff; }
+
       .power-bar {
         position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
         display: flex; gap: 6px; padding: 6px; border-radius: 10px;
