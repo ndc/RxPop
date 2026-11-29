@@ -3,6 +3,9 @@ import { Walker, isLandTile } from './walker';
 import { Building, claimRadius } from './building';
 import { BuildingLevel, buildingLevel } from './flatness';
 
+/** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
+export const NEW_WALKER_SETTLE_DELAY = 30;
+
 /**
  * All simulation state in one place. Advanced only by `step()`, one fixed tick
  * at a time, and uses its own seeded random numbers so a game can be replayed
@@ -57,6 +60,48 @@ export class World {
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
         this.drownWalkers();
         this.settleWalkers();
+        this.updateBuildings();
+    }
+
+    /** Everyone in the tribe: people in buildings plus people out walking. */
+    get population(): number {
+        let total = 0;
+        for (const b of this.buildings) total += b.population;
+        for (const w of this.walkers) total += w.strength;
+        return total;
+    }
+
+    /**
+     * Each building upgrades if the land around it has been flattened further,
+     * grows, and sends half its people out as a walker once it is full.
+     */
+    private updateBuildings(): void {
+        for (const building of this.buildings) {
+            this.upgradeIfPossible(building);
+            building.grow();
+            if (building.isFull) this.releaseWalker(building);
+        }
+    }
+
+    private upgradeIfPossible(building: Building): void {
+        const allowed = buildingLevel(this.heightmap, building.tx, building.ty);
+        if (allowed <= building.level) return;
+        const level = this.fittingLevel(building.tx, building.ty, allowed, building.id);
+        if (level <= building.level) return;
+        this.setClaim(building, 0);
+        building.level = level;
+        this.setClaim(building, building.id);
+    }
+
+    /** Half the people leave as one walker, starting on the building's own tile. */
+    private releaseWalker(building: Building): void {
+        // Never release into water. (Buildings on sunk land are cleared up separately.)
+        if (!isLandTile(this.heightmap, building.tx, building.ty)) return;
+        const leaving = building.releaseHalf();
+        if (leaving === 0) return;
+        const walker = new Walker(this.nextWalkerId++, building.tx, building.ty, leaving);
+        walker.settleDelay = NEW_WALKER_SETTLE_DELAY;
+        this.walkers.push(walker);
     }
 
     /** Remove walkers standing on a tile that is no longer land. */
@@ -70,24 +115,29 @@ export class World {
 
     /**
      * A walker standing at the centre of a tile where a building fits settles
-     * there: it is removed and a building with one person takes its place.
+     * there: it is removed and a building holding its people takes its place.
      */
     private settleWalkers(): void {
         let kept = 0;
         for (const walker of this.walkers) {
+            if (walker.settleDelay > 0) {
+                walker.settleDelay--;
+                this.walkers[kept++] = walker;
+                continue;
+            }
             const atCentre = walker.x === walker.tileX + 0.5 && walker.y === walker.tileY + 0.5;
-            if (atCentre && this.trySettle(walker.tileX, walker.tileY)) continue;
+            if (atCentre && this.trySettle(walker.tileX, walker.tileY, walker.strength)) continue;
             this.walkers[kept++] = walker;
         }
         this.walkers.length = kept;
     }
 
     /** Build on (tx, ty) if possible. Returns whether a building was placed. */
-    private trySettle(tx: number, ty: number): boolean {
+    private trySettle(tx: number, ty: number, people: number): boolean {
         const level = this.fittingLevel(tx, ty, buildingLevel(this.heightmap, tx, ty));
         if (level === BuildingLevel.None) return false;
 
-        const building = new Building(this.nextBuildingId++, tx, ty, level);
+        const building = new Building(this.nextBuildingId++, tx, ty, level, people);
         this.buildings.push(building);
         this.setClaim(building, building.id);
         return true;
@@ -95,19 +145,21 @@ export class World {
 
     /**
      * The largest level up to `wanted` whose claim around (tx, ty) doesn't
-     * overlap any other building's claim. None if even the tile itself is taken.
+     * overlap any other building's claim. `self` is the building being resized,
+     * whose own claim doesn't count. None if even the tile itself is taken.
      */
-    private fittingLevel(tx: number, ty: number, wanted: BuildingLevel): BuildingLevel {
+    private fittingLevel(tx: number, ty: number, wanted: BuildingLevel, self = 0): BuildingLevel {
         for (let level = wanted; level > BuildingLevel.None; level--) {
-            if (this.isClaimFree(tx, ty, claimRadius(level))) return level;
+            if (this.isClaimFree(tx, ty, claimRadius(level), self)) return level;
         }
         return BuildingLevel.None;
     }
 
-    private isClaimFree(tx: number, ty: number, radius: number): boolean {
+    private isClaimFree(tx: number, ty: number, radius: number, self = 0): boolean {
         for (let dy = -radius; dy <= radius; dy++) {
             for (let dx = -radius; dx <= radius; dx++) {
-                if (this.claimAt(tx + dx, ty + dy) !== 0) return false;
+                const owner = this.claimAt(tx + dx, ty + dy);
+                if (owner !== 0 && owner !== self) return false;
             }
         }
         return true;

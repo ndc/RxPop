@@ -14,15 +14,64 @@ export function claimRadius(level: BuildingLevel): number {
     }
 }
 
+/** Most people a building of this level holds. When full, some move out. */
+export function capacity(level: BuildingLevel): number {
+    switch (level) {
+        case BuildingLevel.None: return 0;
+        case BuildingLevel.Hut: return 4;
+        case BuildingLevel.House: return 10;
+        case BuildingLevel.Manor: return 20;
+        case BuildingLevel.Castle: return 40;
+    }
+}
+
+/** Ticks between births. Bigger buildings grow faster (10 ticks = 1 s). */
+export function growthInterval(level: BuildingLevel): number {
+    switch (level) {
+        case BuildingLevel.None: return Infinity;
+        case BuildingLevel.Hut: return 40;
+        case BuildingLevel.House: return 30;
+        case BuildingLevel.Manor: return 20;
+        case BuildingLevel.Castle: return 15;
+    }
+}
+
 /** A settlement on one tile. Created when a walker settles on flat land. */
 export class Building {
-    /** People living here. */
-    population = 1;
+    /** Ticks since the last birth. */
+    private growthTimer = 0;
 
     constructor(
         readonly id: number,
         readonly tx: number,
         readonly ty: number,
         public level: BuildingLevel,
+        /** People living here. */
+        public population = 1,
     ) {}
+
+    get capacity(): number {
+        return capacity(this.level);
+    }
+
+    get isFull(): boolean {
+        return this.population >= this.capacity;
+    }
+
+    /** Advance one tick: a new person is born every growth interval, up to capacity. */
+    grow(): void {
+        if (this.isFull) return;
+        this.growthTimer++;
+        if (this.growthTimer >= growthInterval(this.level)) {
+            this.growthTimer = 0;
+            this.population++;
+        }
+    }
+
+    /** Send half the people (rounded down) out. Returns how many left. */
+    releaseHalf(): number {
+        const leaving = Math.floor(this.population / 2);
+        this.population -= leaving;
+        return leaving;
+    }
 }
