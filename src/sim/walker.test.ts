@@ -12,6 +12,23 @@ function plateau(size: number, inset: number): Heightmap {
     return map;
 }
 
+/**
+ * Land where no tile is flat (so walkers wander instead of settling): a plateau
+ * with every other corner raised one more step.
+ */
+function bumpy(size: number, inset: number): Heightmap {
+    const map = plateau(size, inset);
+    for (let y = inset + 1; y < size - inset; y++) {
+        for (let x = inset + 1; x < size - inset; x++) if ((x + y) % 2 === 0) map.raise(x, y);
+    }
+    return map;
+}
+
+/** Lower a corner all the way to sea level. */
+function sink(map: Heightmap, x: number, y: number): void {
+    while (map.lower(x, y));
+}
+
 describe('isLandTile', () => {
     it('needs all four corners above sea level', () => {
         const map = new Heightmap(4);
@@ -102,23 +119,23 @@ describe('World walkers', () => {
 
 describe('walkers and changing terrain', () => {
     it('drowns a walker when its tile is lowered into the sea', () => {
-        const world = new World(plateau(10, 2), 1);
+        const world = new World(bumpy(10, 2), 1);
         world.walkers.push(new Walker(1, 4, 4));
-        world.heightmap.lower(4, 4); // one corner of tile (4,4) goes to sea level
+        sink(world.heightmap, 4, 4); // one corner of tile (4,4) goes to sea level
         world.step();
         expect(world.walkers).toHaveLength(0);
     });
 
     it('keeps other walkers alive when one drowns', () => {
-        const world = new World(plateau(12, 2), 1);
+        const world = new World(bumpy(12, 2), 1);
         world.walkers.push(new Walker(1, 3, 3), new Walker(2, 8, 8));
-        world.heightmap.lower(3, 3);
+        sink(world.heightmap, 3, 3);
         world.step();
         expect(world.walkers.map((w) => w.id)).toEqual([2]);
     });
 
     it('turns back when the tile ahead becomes water', () => {
-        const world = new World(plateau(10, 2), 1);
+        const world = new World(bumpy(10, 2), 1);
         const walker = new Walker(1, 4, 4);
         world.walkers.push(walker);
         walker.targetTx = 5; // heading east
@@ -127,18 +144,27 @@ describe('walkers and changing terrain', () => {
         expect(walker.x).toBeGreaterThan(4.5);
 
         // Sink the far side of tile (5,4); the walker's own tile (4,4) stays land.
-        world.heightmap.lower(6, 4);
-        world.heightmap.lower(6, 5);
+        sink(world.heightmap, 6, 4);
+        sink(world.heightmap, 6, 5);
         expect(isLandTile(world.heightmap, 5, 4)).toBe(false);
         expect(isLandTile(world.heightmap, 4, 4)).toBe(true);
 
-        for (let i = 0; i < 200; i++) world.step();
-        expect(world.walkers).toHaveLength(1);
-        expect(isLandTile(world.heightmap, walker.tileX, walker.tileY)).toBe(true);
+        // Next tick it turns round, back to the centre of its own tile.
+        const x = walker.x;
+        world.step();
+        expect(walker.x).toBeLessThan(x);
+        expect(walker.tileX).toBe(4);
+
+        // It keeps going without drowning (it may settle if the sinking left flat land).
+        for (let i = 0; i < 200; i++) {
+            world.step();
+            for (const w of world.walkers) expect(isLandTile(world.heightmap, w.tileX, w.tileY)).toBe(true);
+        }
+        expect(world.walkers.length + world.buildings.length).toBe(1);
     });
 
     it('rides up with the land when it is raised', () => {
-        const world = new World(plateau(10, 2), 1);
+        const world = new World(bumpy(10, 2), 1);
         const walker = new Walker(1, 4, 4);
         world.walkers.push(walker);
         world.heightmap.raise(4, 4);
@@ -156,7 +182,7 @@ describe('walkers and changing terrain', () => {
                 const x = Math.floor(rand() * corners);
                 const y = Math.floor(rand() * corners);
                 if (rand() < 0.5) world.heightmap.raise(x, y);
-                else world.heightmap.lower(x, y);
+                else sink(world.heightmap, x, y);
             }
             world.step();
             for (const w of world.walkers) {
