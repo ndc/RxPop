@@ -55,6 +55,25 @@ export class World {
         return placed;
     }
 
+    /**
+     * Place up to `count` walkers of `tribe` on land tiles near (tx, ty): random
+     * tiles within `radius`, widening the search if the land there is too small.
+     * Returns how many were placed.
+     */
+    spawnWalkersNear(count: number, tribe: TribeId, tx: number, ty: number, radius = 3): number {
+        let placed = 0;
+        for (let r = radius; placed < count && r <= this.heightmap.size; r *= 2) {
+            for (let attempt = 0; placed < count && attempt < count * 50; attempt++) {
+                const x = tx + Math.floor(this.random() * (2 * r + 1)) - r;
+                const y = ty + Math.floor(this.random() * (2 * r + 1)) - r;
+                if (!isLandTile(this.heightmap, x, y)) continue;
+                this.walkers.push(new Walker(this.nextWalkerId++, x, y, 1, tribe));
+                placed++;
+            }
+        }
+        return placed;
+    }
+
     /** Id of the building claiming tile (tx, ty), or 0 if unclaimed or off the map. */
     claimAt(tx: number, ty: number): number {
         const size = this.heightmap.size;

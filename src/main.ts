@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { generateIsland } from './sim/heightmap';
 import { World } from './sim/world';
+import { type Controller, PLAYER, RIVAL } from './sim/tribe';
+import { findStartPositions } from './sim/startPositions';
 import { FixedStepLoop } from './sim/gameLoop';
 import { terraformCost } from './sim/mana';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
@@ -12,9 +14,10 @@ import { Hud } from './ui/hud';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 
-const MAP_SIZE = 32;
+const MAP_SIZE = 48;
 const SEED = 7;
 const STARTING_WALKERS = 10;
+const TRIBES: Controller[] = [{ kind: 'human' }, { kind: 'ai', persona: 'builder' }];
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
 
@@ -32,14 +35,20 @@ sun.position.set(MAP_SIZE * 0.4, MAP_SIZE, MAP_SIZE * 0.25);
 scene.add(sun);
 
 // --- World ---------------------------------------------------------------
-const world = new World(generateIsland(MAP_SIZE, SEED), SEED);
+const world = new World(generateIsland(MAP_SIZE, SEED), SEED, TRIBES);
 const heightmap = world.heightmap;
 const simLoop = new FixedStepLoop(() => world.step());
 const terrain = new TerrainMesh(heightmap);
 scene.add(terrain.mesh);
 scene.add(createWater(MAP_SIZE, SEABED_COLOUR));
 
-world.spawnWalkers(STARTING_WALKERS);
+// Each tribe starts as a cluster of walkers at opposite ends of the island.
+const starts = findStartPositions(heightmap);
+if (!starts) throw new Error('the island is too small for two tribes');
+const [playerStart, rivalStart] = starts;
+world.spawnWalkersNear(STARTING_WALKERS, PLAYER, playerStart.tx, playerStart.ty);
+world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
+
 const walkerView = new WalkerView();
 scene.add(walkerView.object);
 const buildingView = new BuildingView();
@@ -52,11 +61,13 @@ const hud = new Hud();
 if (import.meta.env.DEV) Object.assign(window, { world, terrain });
 
 // --- Camera --------------------------------------------------------------
+// Start looking at the player's own people (Home returns here).
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
-camera.position.set(0, MAP_SIZE * 0.75, MAP_SIZE * 0.75);
+const lookAt = new THREE.Vector3(playerStart.tx + 0.5 - MAP_SIZE / 2, 0, playerStart.ty + 0.5 - MAP_SIZE / 2);
+camera.position.copy(lookAt).add(new THREE.Vector3(0, 18, 18));
 
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 0, 0);
+controls.target.copy(lookAt);
 controls.enableDamping = true;
 controls.screenSpacePanning = false; // pan slides across the ground plane
 controls.minPolarAngle = 0.25; // not quite straight down
