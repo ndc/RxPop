@@ -141,10 +141,14 @@ export class Game {
         this.keyboardCamera = new KeyboardCamera(this.camera, this.controls);
 
         // --- UI ------------------------------------------------------------------
-        this.hud = new Hud(this.ui);
+        // The HUD and the script panel stack in one column, so neither covers the other.
+        const leftColumn = document.createElement('div');
+        leftColumn.className = 'left-column';
+        this.ui.appendChild(leftColumn);
+        this.hud = new Hud(leftColumn, `Seed ${seed} · ${mapSize}×${mapSize} · rival: ${options.rivalPersona}`);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
-        this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, this.ui);
+        this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, leftColumn);
         this.gameOver = new GameOverScreen(() => options.onPlayAgain(), this.ui);
         const keyMap = loadKeyMap();
         const keyLabel = (action: Action): string => {

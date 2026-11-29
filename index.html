@@ -8,8 +8,12 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1622; }
       #app { width: 100%; height: 100%; display: block; }
 
+      .left-column {
+        position: fixed; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px;
+        align-items: flex-start; max-height: calc(100vh - 24px);
+      }
       .hud {
-        position: fixed; top: 12px; left: 12px; width: 220px;
+        width: 220px;
         padding: 10px 12px; border-radius: 8px;
         background: rgba(12, 22, 34, 0.72); color: #eef3f8;
         font: 13px/1.5 system-ui, sans-serif;
@@ -50,7 +54,7 @@
       .alert-info { border-color: #8fb8ff; }
 
       .script-panel {
-        position: fixed; left: 12px; top: 152px; width: 400px; max-width: calc(100vw - 24px);
+        width: 400px; max-width: calc(100vw - 24px);
         display: flex; flex-direction: column; gap: 6px; font: 13px/1.4 system-ui, sans-serif; color: #eef3f8;
       }
       .sp-toggle {
@@ -61,7 +65,7 @@
       .script-panel.collapsed .sp-body { display: none; }
       .sp-body {
         display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px;
-        background: rgba(12, 22, 34, 0.9); height: min(560px, calc(100vh - 170px));
+        background: rgba(12, 22, 34, 0.9); height: min(560px, calc(100vh - 210px));
       }
       .sp-head { display: flex; justify-content: space-between; align-items: center; }
       .sp-state { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: #3a4656; }
@@ -100,6 +104,37 @@
       .pb-icon { font-size: 18px; line-height: 20px; }
       .pb-label { font-weight: 600; }
       .pb-meta { font-size: 10px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+
+      .hud-caption { margin-top: 6px; font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
+
+      .menu {
+        position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+        background: radial-gradient(circle at 50% 40%, #1d3b5a, #0b1622 70%);
+        font-family: system-ui, sans-serif; color: #eef3f8;
+      }
+      .menu[hidden] { display: none; }
+      .menu-card {
+        display: grid; gap: 14px; width: 340px; max-width: 100%; padding: 28px 32px; border-radius: 14px;
+        background: rgba(12, 22, 34, 0.85); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+      }
+      .menu-card h1 { margin: 0; font-size: 30px; text-align: center; color: #ffd76a; letter-spacing: 0.02em; }
+      .menu-tagline { margin: -6px 0 6px; text-align: center; font-size: 13px; opacity: 0.75; }
+      .menu-card label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; opacity: 0.9; }
+      .menu-card select, .menu-card input {
+        padding: 8px 10px; border: 1px solid #2c3a4c; border-radius: 6px;
+        background: #0b121b; color: #eef3f8; font: 14px system-ui, sans-serif;
+      }
+      .menu-seed { display: flex; gap: 6px; }
+      .menu-seed input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+      .menu-seed button {
+        padding: 0 12px; border: 1px solid #2c3a4c; border-radius: 6px; cursor: pointer;
+        background: #16202d; font-size: 16px;
+      }
+      .menu-start {
+        margin-top: 6px; padding: 11px; border: 0; border-radius: 8px; cursor: pointer;
+        background: #3b6fd8; color: white; font: 700 15px system-ui, sans-serif;
+      }
+      .menu-start:hover { background: #4d80ea; }
 
       .game-over {
         position: fixed; inset: 0; display: grid; place-items: center;
