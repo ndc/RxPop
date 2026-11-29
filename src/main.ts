@@ -4,6 +4,7 @@ import { generateIsland } from './sim/heightmap';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
+import { KeyboardCamera } from './input/keyboardCamera';
 
 const MAP_SIZE = 32;
 const SEED = 7;
@@ -55,6 +56,7 @@ controls.addEventListener('change', () => {
     }
 });
 controls.update();
+const keyboardCamera = new KeyboardCamera(camera, controls);
 
 // --- Terraforming input --------------------------------------------------
 // A click (press and release without moving) shapes the land: left raises,
@@ -108,7 +110,11 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-renderer.setAnimationLoop(() => {
+let lastFrame = performance.now();
+renderer.setAnimationLoop((now) => {
+    const dt = Math.min((now - lastFrame) / 1000, 0.1); // cap so a stalled tab doesn't jump
+    lastFrame = now;
+    keyboardCamera.update(dt);
     controls.update();
     renderer.render(scene, camera);
 });
