@@ -75,8 +75,11 @@ describe('AiGod', () => {
         world.tribes[RIVAL].mana = MAX_MANA;
         const levels = new Map(world.buildings.map((b) => [b.id, b.level]));
         // Only the AI touches the land from here; no building may shrink or disappear because of it.
+        // Walkers are removed each tick so raids can't change buildings either.
+        world.walkers.length = 0;
         for (let i = 0; i < 500; i++) {
             world.step();
+            world.walkers.length = 0;
             for (const b of world.buildings) {
                 const was = levels.get(b.id);
                 if (was !== undefined) expect(b.level).toBeGreaterThanOrEqual(was);

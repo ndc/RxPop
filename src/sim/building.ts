@@ -49,7 +49,8 @@ export class Building {
         public level: BuildingLevel,
         /** People living here. */
         public population = 1,
-        readonly tribe: TribeId = PLAYER,
+        /** Owning tribe. Changes when the building is captured. */
+        public tribe: TribeId = PLAYER,
     ) {}
 
     get capacity(): number {

@@ -113,3 +113,83 @@ describe('fights in the world', () => {
         }
     });
 });
+
+describe('raiding buildings', () => {
+    /** Flat tiles in [x0..x1-1] × [y0..y1-1] at height 1 on a 16-tile map. */
+    function flatArea(x0: number, y0: number, x1: number, y1: number): World {
+        const map = new Heightmap(16);
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) map.raise(x, y);
+        return new World(map, 1, TWO_HUMANS);
+    }
+
+    /** A player building founded at (tx, ty) holding `people`. */
+    function playerBuilding(world: World, tx: number, ty: number, people: number) {
+        world.walkers.push(new Walker(1, tx, ty, people, PLAYER));
+        world.step();
+        const b = world.buildings[0];
+        expect(b.tribe).toBe(PLAYER);
+        return b;
+    }
+
+    it('a stronger attacker captures the building and moves in', () => {
+        const world = flatArea(7, 7, 8, 8); // a lone flat tile: a hut at (7,7)
+        const hut = playerBuilding(world, 7, 7, 3);
+        world.walkers.push(new Walker(2, 7, 7, 10, RIVAL));
+        world.step();
+        expect(world.buildings).toEqual([hut]);
+        expect(hut.tribe).toBe(RIVAL);
+        // 7 survivors moved in; a hut holds 4, so the overflow walks straight out again.
+        expect(world.populationOf(RIVAL)).toBe(7);
+        expect(hut.population).toBeLessThanOrEqual(hut.capacity);
+        expect(world.populationOf(PLAYER)).toBe(0);
+        expect(world.claimAt(7, 7)).toBe(hut.id);
+    });
+
+    it('a weaker attacker dies and the building loses that many people', () => {
+        const world = flatArea(7, 7, 8, 8);
+        const hut = playerBuilding(world, 7, 7, 3);
+        world.walkers.push(new Walker(2, 7, 7, 2, RIVAL));
+        world.step();
+        expect(hut.tribe).toBe(PLAYER);
+        expect(hut.population).toBe(1);
+        expect(world.populationOf(RIVAL)).toBe(0);
+    });
+
+    it('an equal attack leaves the building empty, and it is gone', () => {
+        const world = flatArea(7, 7, 8, 8);
+        playerBuilding(world, 7, 7, 3);
+        world.walkers.push(new Walker(2, 7, 7, 3, RIVAL));
+        world.step();
+        expect(world.buildings).toHaveLength(0);
+        expect(world.claimAt(7, 7)).toBe(0);
+        expect(world.population).toBe(0);
+    });
+
+    it('entering any claimed tile attacks, not just the building\'s own tile', () => {
+        const world = flatArea(4, 4, 11, 11); // big flat area: a castle at (7,7) claiming 5..9
+        const castle = playerBuilding(world, 7, 7, 2);
+        expect(world.claimAt(9, 9)).toBe(castle.id);
+        world.walkers.push(new Walker(2, 9, 9, 5, RIVAL));
+        world.step();
+        expect(castle.tribe).toBe(RIVAL);
+    });
+
+    it('walkers never attack their own tribe\'s buildings', () => {
+        const world = flatArea(7, 7, 8, 8);
+        const hut = playerBuilding(world, 7, 7, 3);
+        world.walkers.push(new Walker(2, 7, 7, 10, PLAYER));
+        world.step();
+        expect(hut.population).toBe(3);
+        expect(world.walkers).toHaveLength(1);
+    });
+
+    it('a captured building grows and sends out walkers for its new tribe', () => {
+        const world = flatArea(7, 7, 8, 8);
+        const hut = playerBuilding(world, 7, 7, 1);
+        world.walkers.push(new Walker(2, 7, 7, 2, RIVAL));
+        world.step();
+        expect(hut.tribe).toBe(RIVAL);
+        while (world.walkers.length === 0) world.step();
+        for (const w of world.walkers) expect(w.tribe).toBe(RIVAL);
+    });
+});
