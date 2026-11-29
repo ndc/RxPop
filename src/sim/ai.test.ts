@@ -154,3 +154,76 @@ describe('levelling helpers through GodApi', () => {
         }
     });
 });
+
+describe('the builder script uses powers', () => {
+    /** The builder with some persona constants changed. */
+    function persona(overrides: Record<string, number>): string {
+        let source = builderSource;
+        for (const [name, value] of Object.entries(overrides)) {
+            const pattern = new RegExp(`const ${name} = [0-9.]+`);
+            if (!pattern.test(source)) throw new Error(`builder.js has no ${name}`);
+            source = source.replace(pattern, `const ${name} = ${value}`);
+        }
+        return source;
+    }
+
+    /**
+     * Player castle on a flat area at (6,6), rival huts on flat land at (17,17):
+     * close enough to matter, far enough apart not to touch.
+     */
+    function frontWorld(rivalSource: string): World {
+        const map = new Heightmap(24);
+        for (let y = 3; y <= 10; y++) for (let x = 3; x <= 10; x++) map.raise(x, y);
+        for (let y = 15; y <= 20; y++) for (let x = 15; x <= 20; x++) map.raise(x, y);
+        const world = withScripts(new World(map, 4, [{ kind: 'human' }, { kind: 'script', source: rivalSource }]));
+        world.walkers.push(new Walker(1, 6, 6, 5, PLAYER), new Walker(2, 17, 17, 3, RIVAL));
+        world.step();
+        expect(world.buildings.map((b) => b.tribe).sort()).toEqual([PLAYER, RIVAL]);
+        return world;
+    }
+
+    /** Powers cast by the rival during `ticks` ticks. */
+    function rivalCasts(world: World, ticks: number): string[] {
+        const casts: string[] = [];
+        world.god(PLAYER).on('power', (e) => { if (e.tribe === RIVAL) casts.push(e.power); });
+        for (let i = 0; i < ticks; i++) {
+            world.tribes[RIVAL].mana = MAX_MANA;
+            world.step();
+            world.walkers.length = 0; // keep it about the gods: no raids
+        }
+        return casts;
+    }
+
+    it('a persona with POWER_USE 0 never casts', () => {
+        const world = frontWorld(persona({ POWER_USE: 0, AGGRESSION: 1 }));
+        expect(rivalCasts(world, 1000)).toEqual([]);
+    });
+
+    it('an aggressive persona strikes the enemy\'s best building with an earthquake', () => {
+        const world = frontWorld(persona({ POWER_USE: 1, AGGRESSION: 1 }));
+        const castle = world.buildings.find((b) => b.tribe === PLAYER)!;
+        const casts = rivalCasts(world, 200);
+        expect(casts).toContain('earthquake');
+        expect(world.god(RIVAL).logs.some((l) => l.includes(`earthquake on the enemy at (${castle.tx}, ${castle.ty})`))).toBe(true);
+    });
+
+    it('rallies to its own building when it is attacked', () => {
+        const world = frontWorld(builderSource);
+        world.tribes[RIVAL].mana = MAX_MANA;
+        const hut = world.buildings.find((b) => b.tribe === RIVAL)!;
+        world.walkers.push(new Walker(9, hut.tx, hut.ty, 1, PLAYER)); // a weak raid
+        world.step();
+        expect(world.tribes[RIVAL].beacon).toEqual({ tx: hut.tx, ty: hut.ty });
+    });
+
+    it('never casts below its mana reserve', () => {
+        const world = frontWorld(persona({ POWER_USE: 1, AGGRESSION: 1 }));
+        const casts: number[] = [];
+        world.god(PLAYER).on('power', (e) => { if (e.tribe === RIVAL) casts.push(world.tribes[RIVAL].mana); });
+        for (let i = 0; i < 600; i++) {
+            world.step();
+            world.walkers.length = 0;
+        }
+        for (const manaAfter of casts) expect(manaAfter).toBeGreaterThanOrEqual(MANA_RESERVE - 1e-9);
+    });
+});

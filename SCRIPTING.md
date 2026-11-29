@@ -162,9 +162,12 @@ step with the API.
 ## The computer rival
 
 The rival plays [`src/scripts/builder.js`](src/scripts/builder.js), its
-persona. The settings at the top of that file (`THINK_EVERY`, `MANA_RESERVE`,
-`MAX_COST`, the weights and `LOOK_AT`) change how it plays. A new persona is a
-new script registered in [`src/scripts/index.ts`](src/scripts/index.ts).
+persona. The settings at the top of that file change how it plays: how often it
+thinks and how much it spends (`THINK_EVERY`, `MANA_RESERVE`, `MAX_COST`, the
+weights, `LOOK_AT`), and how it uses powers (`POWER_USE`, `AGGRESSION`). It
+rallies to its buildings under attack with the beacon, and now and then strikes
+your best building with an earthquake or masses its people at the front. A new
+persona is a new script registered in [`src/scripts/index.ts`](src/scripts/index.ts).
 
 When the rival was rewritten from built-in code into this script, it was
 play-tested against the old version: same rules, the same 8 islands, an idle

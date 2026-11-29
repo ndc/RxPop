@@ -53,6 +53,10 @@ export class World {
     readonly events: GameEvent[] = [];
     /** Script-facing gods, created on first request with `god(tribe)`. */
     private readonly gods = new Map<TribeId, GodApi>();
+    /** Events gods have not heard yet; see step(). */
+    private readonly godBacklog: GameEvent[] = [];
+    /** How many of `events` the gods have already been given. */
+    private dispatchedUpTo = 0;
     /** Seeded random source for everything in the simulation. Never use Math.random in sim code. */
     readonly random: () => number;
     private nextWalkerId = 1;
@@ -128,7 +132,11 @@ export class World {
     /** Advance the simulation by one tick. */
     step(): void {
         this.tick++;
+        // Events added after the gods were last told (by gods acting during their
+        // dispatch, or by the player between ticks) are kept so every god hears them.
+        this.godBacklog.push(...this.events.slice(this.dispatchedUpTo));
         this.events.length = 0;
+        this.dispatchedUpTo = 0;
         if (this.tick % RAID_RETARGET_TICKS === 0) {
             chooseRaidTargets(this.walkers, this.buildings);
             pullToBeacons(this.walkers, this.tribes);
@@ -145,7 +153,12 @@ export class World {
             tribe.mana = Math.min(MAX_MANA, tribe.mana + income);
         }
         // Last: scripted gods hear about this tick and may act (deterministically, in tribe order).
-        for (const god of [...this.gods.values()].sort((a, b) => a.tribe - b.tribe)) god.dispatch(this.events);
+        // Everything since the last dispatch: late events from last tick (gods acting,
+        // the player clicking between ticks) followed by this tick's.
+        const forGods = [...this.godBacklog, ...this.events];
+        this.godBacklog.length = 0;
+        this.dispatchedUpTo = this.events.length;
+        for (const god of [...this.gods.values()].sort((a, b) => a.tribe - b.tribe)) god.dispatch(forGods);
     }
 
     /** The human player's mana (shortcut for `tribes[PLAYER].mana`). */
