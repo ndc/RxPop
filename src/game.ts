@@ -1,0 +1,336 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as rx from 'rxjs';
+import { generateIsland } from './sim/heightmap';
+import { type Outcome, World } from './sim/world';
+import { type Controller, PLAYER, RIVAL } from './sim/tribe';
+import { findStartPositions } from './sim/startPositions';
+import { FixedStepLoop } from './sim/gameLoop';
+import { terraformCost } from './sim/mana';
+import { type ScriptHost, startScripts } from './script/host';
+import { PERSONA_SCRIPTS } from './scripts';
+import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
+import { createWater } from './render/water';
+import { WalkerView } from './render/walkerView';
+import { BuildingView } from './render/buildingView';
+import { EffectsView } from './render/effects';
+import { BeaconView } from './render/beaconView';
+import { Hud } from './ui/hud';
+import { GameOverScreen } from './ui/gameOver';
+import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
+import { AlertFeed, alertsFor } from './ui/alerts';
+import { ScriptPanel } from './ui/scriptPanel';
+import { type Action, isTyping, loadKeyMap } from './input/keybindings';
+import { CornerMarker, TerrainPicker } from './input/terrainPicker';
+import { KeyboardCamera } from './input/keyboardCamera';
+
+export interface GameOptions {
+    /** Tiles along each side of the island. */
+    mapSize: number;
+    /** Seed for the island and every random choice in the game. */
+    seed: number;
+    /** Persona of the computer rival (a script in src/scripts). */
+    rivalPersona: string;
+    /** Called when the player asks to play again from the result card. */
+    onPlayAgain: () => void;
+}
+
+const STARTING_WALKERS = 10;
+const SKY = 0x9cc8e8;
+/** A press and release that moved less than this is a click, not a camera drag. */
+const CLICK_MAX_MOVE_PX = 5;
+
+/**
+ * One game: its world, the 3D scene and camera, the on-screen UI and all
+ * input handling. `start()` runs it on the shared renderer; `dispose()`
+ * removes every trace (UI, listeners, GPU resources, scripts), so a new game
+ * can start on the same page.
+ */
+export class Game {
+    readonly world: World;
+    private readonly scene = new THREE.Scene();
+    private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+    private readonly controls: OrbitControls;
+    private readonly keyboardCamera: KeyboardCamera;
+    private readonly simLoop: FixedStepLoop;
+    /** Holds every HTML element this game adds, so dispose can remove them all at once. */
+    private readonly ui = document.createElement('div');
+    /** Aborting removes every DOM listener this game added. */
+    private readonly listeners = new AbortController();
+    private readonly scriptHosts: ScriptHost[];
+
+    private readonly terrain: TerrainMesh;
+    private readonly walkerView = new WalkerView();
+    private readonly buildingView = new BuildingView();
+    private readonly effects = new EffectsView();
+    private readonly beaconView = new BeaconView();
+    private readonly picker: TerrainPicker;
+    private readonly marker: CornerMarker;
+    private readonly hud: Hud;
+    private readonly powerBar: PowerBar;
+    private readonly alertFeed: AlertFeed;
+    private readonly scriptPanel: ScriptPanel;
+    private readonly gameOver: GameOverScreen;
+
+    private press: { x: number; y: number; button: number } | null = null;
+    /** Where the mouse is over the map, or null. */
+    private cursor: { x: number; y: number } | null = null;
+    private drawnLandVersion: number;
+    private drawnSwampVersion: number;
+    private lastFrame = 0;
+
+    constructor(
+        private readonly renderer: THREE.WebGLRenderer,
+        private readonly canvas: HTMLCanvasElement,
+        readonly options: GameOptions,
+    ) {
+        const { mapSize, seed } = options;
+        this.ui.className = 'game-ui';
+        document.body.appendChild(this.ui);
+
+        // --- Scene -------------------------------------------------------------
+        this.scene.background = new THREE.Color(SKY);
+        this.scene.fog = new THREE.Fog(SKY, mapSize * 1.5, mapSize * 3.5);
+        this.scene.add(new THREE.HemisphereLight(0xdfefff, 0x3a4a2a, 0.9));
+        const sun = new THREE.DirectionalLight(0xfff2d8, 1.8);
+        sun.position.set(mapSize * 0.4, mapSize, mapSize * 0.25);
+        this.scene.add(sun);
+
+        // --- World -------------------------------------------------------------
+        const tribes: Controller[] = [{ kind: 'human' }, { kind: 'ai', persona: options.rivalPersona }];
+        this.world = new World(generateIsland(mapSize, seed), seed, tribes);
+        const world = this.world;
+        this.terrain = new TerrainMesh(world.heightmap);
+        this.scene.add(this.terrain.mesh, createWater(mapSize, SEABED_COLOUR));
+        this.scene.add(this.walkerView.object, this.buildingView.object, this.effects.object, this.beaconView.object);
+        this.drawnLandVersion = world.heightmap.version;
+        this.drawnSwampVersion = world.swampVersion;
+
+        // Each tribe starts as a cluster of walkers at opposite ends of the island.
+        const starts = findStartPositions(world.heightmap);
+        if (!starts) throw new Error('the island is too small for two tribes');
+        const [playerStart, rivalStart] = starts;
+        world.spawnWalkersNear(STARTING_WALKERS, PLAYER, playerStart.tx, playerStart.ty);
+        world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
+
+        // Computer-controlled tribes are played by god scripts (src/scripts), given RxJS as `rx`.
+        this.scriptHosts = startScripts(world, rx);
+
+        // Each tick's events become short visual effects and, where they matter to you, alerts.
+        this.simLoop = new FixedStepLoop(() => {
+            world.step();
+            this.effects.addEvents(world);
+            for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
+        });
+
+        // --- Camera --------------------------------------------------------------
+        // Start looking at the player's own people (Home returns here).
+        const lookAt = this.tileCentre(playerStart.tx, playerStart.ty);
+        this.camera.position.copy(lookAt).add(new THREE.Vector3(0, 18, 18));
+        this.controls = new OrbitControls(this.camera, canvas);
+        this.controls.target.copy(lookAt);
+        this.controls.enableDamping = true;
+        this.controls.screenSpacePanning = false; // pan slides across the ground plane
+        this.controls.minPolarAngle = 0.25; // not quite straight down
+        this.controls.maxPolarAngle = 1.2; // never down at the horizon
+        this.controls.minDistance = 8;
+        this.controls.maxDistance = mapSize * 1.6;
+        // Keep the orbit target over the map so you can't pan off into the ocean.
+        this.controls.addEventListener('change', this.clampCamera);
+        this.controls.update();
+        this.keyboardCamera = new KeyboardCamera(this.camera, this.controls);
+
+        // --- UI ------------------------------------------------------------------
+        this.hud = new Hud(this.ui);
+        this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
+        // You can script your own god too; the panel starts with the builder as an example.
+        this.scriptPanel = new ScriptPanel(world.god(PLAYER), rx, PERSONA_SCRIPTS.builder, this.ui);
+        this.gameOver = new GameOverScreen(() => options.onPlayAgain(), this.ui);
+        const keyMap = loadKeyMap();
+        const keyLabel = (action: Action): string => {
+            const code = [...keyMap].find(([, a]) => a === action)?.[0] ?? '';
+            return code.replace(/^Digit|^Key/, '').replace('Escape', 'Esc') || '—';
+        };
+        this.powerBar = new PowerBar((tool) => this.selectTool(tool), keyLabel, this.ui);
+
+        // --- Input ---------------------------------------------------------------
+        this.picker = new TerrainPicker(this.camera, canvas, this.terrain.mesh, world.heightmap);
+        this.marker = new CornerMarker(this.ui);
+        this.scene.add(this.marker.object);
+
+        const signal = this.listeners.signal;
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+        canvas.addEventListener('pointerdown', (e) => {
+            this.press = { x: e.clientX, y: e.clientY, button: e.button };
+        }, { signal });
+        canvas.addEventListener('pointermove', (e) => { this.cursor = { x: e.clientX, y: e.clientY }; }, { signal });
+        canvas.addEventListener('pointerleave', () => { this.cursor = null; }, { signal });
+        canvas.addEventListener('pointerup', (e) => this.onPointerUp(e), { signal });
+        // Pick a tool with its key (1 shape, 2 beacon, ...; Esc back to shaping).
+        window.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e)) return;
+            const action = keyMap.get(e.code);
+            const tool = action ? toolForAction(action) : null;
+            if (tool) this.selectTool(tool);
+        }, { signal });
+        window.addEventListener('resize', () => this.resize(), { signal });
+
+        // Dev builds only: expose the world for poking at from the browser console.
+        if (import.meta.env.DEV) Object.assign(window, { world, game: this });
+    }
+
+    /** Start drawing and simulating on the shared renderer. */
+    start(): void {
+        this.resize();
+        this.lastFrame = performance.now();
+        this.renderer.setAnimationLoop((now) => this.frame(now));
+    }
+
+    /** Stop and remove everything this game created. */
+    dispose(): void {
+        this.renderer.setAnimationLoop(null);
+        this.listeners.abort();
+        this.keyboardCamera.dispose();
+        this.controls.removeEventListener('change', this.clampCamera);
+        this.controls.dispose();
+        for (const host of this.scriptHosts) host.stop();
+        this.scriptPanel.stop();
+        this.ui.remove();
+        this.canvas.style.cursor = '';
+        this.scene.traverse((object) => {
+            const mesh = object as THREE.Mesh;
+            mesh.geometry?.dispose();
+            const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+            if (Array.isArray(material)) material.forEach((m) => m.dispose());
+            else material?.dispose();
+        });
+    }
+
+    /** The current result, for the menu or tests. */
+    outcome(): Outcome {
+        return this.world.outcome();
+    }
+
+    private frame(now: number): void {
+        const elapsed = (now - this.lastFrame) / 1000;
+        this.lastFrame = now;
+        const world = this.world;
+
+        // Once one tribe is left the world freezes and the result card is shown;
+        // the camera still works so you can look over the island.
+        if (!this.gameOver.visible) {
+            this.simLoop.advance(elapsed); // has its own cap on catch-up ticks
+            const outcome = world.outcome();
+            if (outcome.over) {
+                this.gameOver.show(outcome, outcome.winner === null ? 0 : world.populationOf(outcome.winner));
+            }
+        }
+        // Redraw the land whenever anyone (you, a rival god, a power) has changed it.
+        if (world.heightmap.version !== this.drawnLandVersion || world.swampVersion !== this.drawnSwampVersion) {
+            this.terrain.update(world.heightmap, (tx, ty) => world.isSwamp(tx, ty));
+            this.drawnLandVersion = world.heightmap.version;
+            this.drawnSwampVersion = world.swampVersion;
+        }
+        this.walkerView.update(world, this.simLoop.alpha);
+        this.buildingView.update(world);
+        this.hud.update(world, now);
+        this.powerBar.updateAffordable(world.mana);
+        this.beaconView.update(world, now / 1000);
+        this.effects.update(Math.min(elapsed, 0.1));
+        this.alertFeed.update(now);
+        this.scriptPanel.update(now);
+        this.keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
+        this.controls.update();
+        this.updateHover();
+        this.renderer.render(this.scene, this.camera);
+    }
+
+    /**
+     * A click (press and release without moving) shapes the land: left raises,
+     * right lowers. With a power selected, left click casts it and right click
+     * puts it away. A drag goes to the camera instead.
+     */
+    private onPointerUp(e: PointerEvent): void {
+        const start = this.press;
+        this.press = null;
+        if (!start || start.button !== e.button) return;
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_MAX_MOVE_PX) return; // was a drag
+        const world = this.world;
+
+        const tool = this.powerBar.selected;
+        if (tool !== 'shape') {
+            if (e.button === 2) {
+                this.selectTool('shape');
+                return;
+            }
+            const tile = e.button === 0 ? this.picker.pickTile(e.clientX, e.clientY) : null;
+            if (!tile) return;
+            const cast = world.castPower(PLAYER, tool, tile.x, tile.y);
+            // Casts happen between ticks, so show the cast's effect now rather than after the next tick.
+            const castEvent = world.events.at(-1);
+            if (cast.ok && castEvent?.kind === 'power') this.effects.add(world, castEvent);
+            if (cast.ok) this.selectTool('shape'); // one cast per selection, so mana isn't spent by accident
+            else if (cast.reason === 'mana') this.hud.flashNotEnoughMana();
+            return;
+        }
+
+        const corner = this.picker.pick(e.clientX, e.clientY);
+        if (!corner) return;
+        const action = e.button === 0 ? 'raise' : e.button === 2 ? 'lower' : null;
+        if (!action) return;
+        // Costs mana; refused when there isn't enough. The land redraws on the next frame.
+        if (!world.terraform(corner.x, corner.y, action).ok) this.hud.flashNotEnoughMana();
+    }
+
+    /** The hovered corner, with what raising and lowering it would cost. Refreshed every frame. */
+    private updateHover(): void {
+        const map = this.world.heightmap;
+        const corner = this.cursor ? this.picker.pick(this.cursor.x, this.cursor.y) : null;
+        if (!corner || !this.cursor) {
+            this.marker.show(map, null);
+            return;
+        }
+        this.marker.show(map, corner, {
+            raise: terraformCost(map, corner.x, corner.y, 'raise'),
+            lower: terraformCost(map, corner.x, corner.y, 'lower'),
+            mana: this.world.mana,
+        }, this.cursor);
+    }
+
+    private selectTool(tool: Tool): void {
+        this.powerBar.select(tool);
+        this.canvas.style.cursor = tool === 'shape' ? '' : 'crosshair';
+    }
+
+    /** Slide the camera so it looks at tile (tx, ty), keeping its angle and distance. */
+    private focusOn(tx: number, ty: number): void {
+        const target = this.tileCentre(tx, ty);
+        this.camera.position.add(target.clone().sub(this.controls.target));
+        this.controls.target.copy(target);
+    }
+
+    private tileCentre(tx: number, ty: number): THREE.Vector3 {
+        const half = this.options.mapSize / 2;
+        return new THREE.Vector3(tx + 0.5 - half, 0, ty + 0.5 - half);
+    }
+
+    private readonly clampCamera = (): void => {
+        const half = this.options.mapSize / 2;
+        const t = this.controls.target;
+        const clampedX = THREE.MathUtils.clamp(t.x, -half, half);
+        const clampedZ = THREE.MathUtils.clamp(t.z, -half, half);
+        if (clampedX !== t.x || clampedZ !== t.z || t.y !== 0) {
+            const shift = new THREE.Vector3(clampedX - t.x, -t.y, clampedZ - t.z);
+            t.add(shift);
+            this.camera.position.add(shift);
+        }
+    };
+
+    private resize(): void {
+        const w = this.canvas.clientWidth;
+        const h = this.canvas.clientHeight;
+        this.renderer.setSize(w, h, false);
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+    }
+}

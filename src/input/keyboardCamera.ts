@@ -32,13 +32,22 @@ export class KeyboardCamera {
         this.homePosition = camera.position.clone();
         this.homeTarget = controls.target.clone();
 
-        target.addEventListener('keydown', (e) => this.onKeyDown(e));
+        const signal = this.listeners.signal;
+        target.addEventListener('keydown', (e) => this.onKeyDown(e), { signal });
         target.addEventListener('keyup', (e) => {
             const action = this.keyMap.get(e.code);
             if (action) this.held.delete(action);
-        });
+        }, { signal });
         // Releasing a key while the window is unfocused never fires keyup.
-        target.addEventListener('blur', () => this.held.clear());
+        target.addEventListener('blur', () => this.held.clear(), { signal });
+    }
+
+    private readonly listeners = new AbortController();
+
+    /** Stop listening to the keyboard. */
+    dispose(): void {
+        this.listeners.abort();
+        this.held.clear();
     }
 
     /** Apply held keys. Call once per frame, before `controls.update()`. */
