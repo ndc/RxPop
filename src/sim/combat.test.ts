@@ -283,3 +283,41 @@ describe('seeking and raiding', () => {
         expect(hut.tribe).toBe(RIVAL);
     });
 });
+
+describe('events', () => {
+    function bumpyWorld(): World {
+        const map = new Heightmap(12);
+        for (let y = 1; y <= 11; y++) for (let x = 1; x <= 11; x++) map.raise(x, y);
+        for (let y = 2; y < 11; y++) for (let x = 2; x < 11; x++) if ((x + y) % 2 === 0) map.raise(x, y);
+        return new World(map, 1, TWO_HUMANS);
+    }
+
+    it('a fight is recorded where it happened', () => {
+        const world = bumpyWorld();
+        world.walkers.push(new Walker(1, 5, 5, 6, PLAYER), new Walker(2, 5, 5, 2, RIVAL));
+        world.step();
+        expect(world.events).toHaveLength(1);
+        const [e] = world.events;
+        expect(e.kind).toBe('fight');
+        if (e.kind === 'fight') expect(Math.floor(e.x)).toBe(5);
+    });
+
+    it('a raid is recorded with its result and attacker', () => {
+        const map = new Heightmap(16);
+        for (const [x, y] of [[7, 7], [8, 7], [7, 8], [8, 8]]) map.raise(x, y);
+        const world = new World(map, 1, TWO_HUMANS);
+        world.walkers.push(new Walker(1, 7, 7, 1, PLAYER));
+        world.step();
+        world.walkers.push(new Walker(2, 7, 7, 5, RIVAL));
+        world.step();
+        expect(world.events).toContainEqual({ kind: 'raid', tx: 7, ty: 7, result: 'captured', attacker: RIVAL });
+    });
+
+    it('events only cover the last tick', () => {
+        const world = bumpyWorld();
+        world.walkers.push(new Walker(1, 5, 5, 6, PLAYER), new Walker(2, 5, 5, 2, RIVAL));
+        world.step();
+        world.step();
+        expect(world.events).toHaveLength(0);
+    });
+});
