@@ -2,6 +2,10 @@ import { Heightmap, mulberry32 } from './heightmap';
 import { Walker, isLandTile } from './walker';
 import { Building, claimRadius } from './building';
 import { BuildingLevel, buildingLevel } from './flatness';
+import {
+    MANA_PER_PERSON_PER_TICK, MAX_MANA, STARTING_MANA,
+    type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
+} from './mana';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
@@ -17,6 +21,8 @@ export class World {
     readonly buildings: Building[] = [];
     /** Number of ticks run so far. */
     tick = 0;
+    /** The god's power, spent on terraforming. Fractional; show it rounded down. */
+    mana = STARTING_MANA;
     /** Seeded random source for everything in the simulation. Never use Math.random in sim code. */
     readonly random: () => number;
     private nextWalkerId = 1;
@@ -61,14 +67,34 @@ export class World {
         this.drownWalkers();
         this.settleWalkers();
         this.updateBuildings();
+        this.mana = Math.min(MAX_MANA, this.mana + this.settledPopulation * MANA_PER_PERSON_PER_TICK);
     }
 
     /** Everyone in the tribe: people in buildings plus people out walking. */
     get population(): number {
-        let total = 0;
-        for (const b of this.buildings) total += b.population;
+        let total = this.settledPopulation;
         for (const w of this.walkers) total += w.strength;
         return total;
+    }
+
+    /** People living in buildings. Only they generate mana. */
+    get settledPopulation(): number {
+        let total = 0;
+        for (const b of this.buildings) total += b.population;
+        return total;
+    }
+
+    /**
+     * Raise or lower a corner, paying its cost in mana. The edit happens only if
+     * it can be paid for in full; an edit that changes nothing costs nothing.
+     */
+    terraform(x: number, y: number, action: TerraformAction): TerraformResult {
+        if (!this.heightmap.inBounds(x, y)) return { ok: false, cost: 0 };
+        const cost = terraformCost(this.heightmap, x, y, action);
+        if (cost > this.mana) return { ok: false, cost };
+        applyTerraform(this.heightmap, x, y, action);
+        this.mana -= cost;
+        return { ok: true, cost };
     }
 
     /**
