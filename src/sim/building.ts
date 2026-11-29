@@ -1,4 +1,5 @@
 import { BuildingLevel } from './flatness';
+import { PLAYER, type TribeId } from './tribe';
 
 /**
  * How far (in tiles) a building's claim reaches from its own tile. Claimed
@@ -48,6 +49,7 @@ export class Building {
         public level: BuildingLevel,
         /** People living here. */
         public population = 1,
+        readonly tribe: TribeId = PLAYER,
     ) {}
 
     get capacity(): number {

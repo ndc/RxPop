@@ -3,9 +3,10 @@ import { Walker, isLandTile } from './walker';
 import { Building, claimRadius } from './building';
 import { BuildingLevel, buildingLevel } from './flatness';
 import {
-    MANA_PER_PERSON_PER_TICK, MAX_MANA, STARTING_MANA,
+    MANA_PER_PERSON_PER_TICK, MAX_MANA,
     type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
 } from './mana';
+import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
 
 /** Ticks a newly released walker must wander before it may settle (10 ticks = 1 s). */
 export const NEW_WALKER_SETTLE_DELAY = 30;
@@ -21,8 +22,8 @@ export class World {
     readonly buildings: Building[] = [];
     /** Number of ticks run so far. */
     tick = 0;
-    /** The god's power, spent on terraforming. Fractional; show it rounded down. */
-    mana = STARTING_MANA;
+    /** One entry per tribe, indexed by TribeId. Tribe 0 is the human player. */
+    readonly tribes: TribeState[];
     /** Seeded random source for everything in the simulation. Never use Math.random in sim code. */
     readonly random: () => number;
     private nextWalkerId = 1;
@@ -30,8 +31,9 @@ export class World {
     /** Id of the building claiming each tile, 0 for none. Indexed ty * size + tx. */
     private readonly claims: Int32Array;
 
-    constructor(heightmap: Heightmap, seed: number) {
+    constructor(heightmap: Heightmap, seed: number, controllers: Controller[] = [{ kind: 'human' }]) {
         this.heightmap = heightmap;
+        this.tribes = controllers.map((c, id) => new TribeState(id, c));
         this.random = mulberry32(seed);
         this.claims = new Int32Array(heightmap.size * heightmap.size);
     }
@@ -40,14 +42,14 @@ export class World {
      * Place up to `count` walkers on random land tiles. Returns how many were
      * placed; fewer if there is little or no land.
      */
-    spawnWalkers(count: number): number {
+    spawnWalkers(count: number, tribe: TribeId = PLAYER): number {
         const size = this.heightmap.size;
         let placed = 0;
         for (let attempt = 0; placed < count && attempt < count * 100; attempt++) {
             const tx = Math.floor(this.random() * size);
             const ty = Math.floor(this.random() * size);
             if (!isLandTile(this.heightmap, tx, ty)) continue;
-            this.walkers.push(new Walker(this.nextWalkerId++, tx, ty));
+            this.walkers.push(new Walker(this.nextWalkerId++, tx, ty, 1, tribe));
             placed++;
         }
         return placed;
@@ -67,33 +69,57 @@ export class World {
         this.drownWalkers();
         this.settleWalkers();
         this.updateBuildings();
-        this.mana = Math.min(MAX_MANA, this.mana + this.settledPopulation * MANA_PER_PERSON_PER_TICK);
+        for (const tribe of this.tribes) {
+            const income = this.settledPopulationOf(tribe.id) * MANA_PER_PERSON_PER_TICK;
+            tribe.mana = Math.min(MAX_MANA, tribe.mana + income);
+        }
     }
 
-    /** Everyone in the tribe: people in buildings plus people out walking. */
+    /** The human player's mana (shortcut for `tribes[PLAYER].mana`). */
+    get mana(): number { return this.tribes[PLAYER].mana; }
+    set mana(value: number) { this.tribes[PLAYER].mana = value; }
+
+    /** Everyone in all tribes: people in buildings plus people out walking. */
     get population(): number {
         let total = this.settledPopulation;
         for (const w of this.walkers) total += w.strength;
         return total;
     }
 
-    /** People living in buildings. Only they generate mana. */
+    /** People in all tribes living in buildings. */
     get settledPopulation(): number {
         let total = 0;
         for (const b of this.buildings) total += b.population;
         return total;
     }
 
+    /** Everyone in one tribe: people in its buildings plus its people out walking. */
+    populationOf(tribe: TribeId): number {
+        let total = this.settledPopulationOf(tribe);
+        for (const w of this.walkers) if (w.tribe === tribe) total += w.strength;
+        return total;
+    }
+
+    /** People of one tribe living in buildings. Only they generate that tribe's mana. */
+    settledPopulationOf(tribe: TribeId): number {
+        let total = 0;
+        for (const b of this.buildings) if (b.tribe === tribe) total += b.population;
+        return total;
+    }
+
     /**
-     * Raise or lower a corner, paying its cost in mana. The edit happens only if
-     * it can be paid for in full; an edit that changes nothing costs nothing.
+     * Raise or lower a corner, paying its cost from the acting tribe's mana. The
+     * edit happens only if it can be paid for in full; an edit that changes
+     * nothing costs nothing.
      */
-    terraform(x: number, y: number, action: TerraformAction): TerraformResult {
+    terraform(x: number, y: number, action: TerraformAction, tribe: TribeId = PLAYER): TerraformResult {
+        const state = this.tribes[tribe];
+        if (!state) throw new RangeError(`no tribe ${tribe}`);
         if (!this.heightmap.inBounds(x, y)) return { ok: false, cost: 0 };
         const cost = terraformCost(this.heightmap, x, y, action);
-        if (cost > this.mana) return { ok: false, cost };
+        if (cost > state.mana) return { ok: false, cost };
         applyTerraform(this.heightmap, x, y, action);
-        this.mana -= cost;
+        state.mana -= cost;
         return { ok: true, cost };
     }
 
@@ -157,7 +183,7 @@ export class World {
      */
     private releaseWalker(building: Building, people: number): void {
         if (people <= 0 || !isLandTile(this.heightmap, building.tx, building.ty)) return;
-        const walker = new Walker(this.nextWalkerId++, building.tx, building.ty, people);
+        const walker = new Walker(this.nextWalkerId++, building.tx, building.ty, people, building.tribe);
         walker.settleDelay = NEW_WALKER_SETTLE_DELAY;
         this.walkers.push(walker);
     }
@@ -184,18 +210,18 @@ export class World {
                 continue;
             }
             const atCentre = walker.x === walker.tileX + 0.5 && walker.y === walker.tileY + 0.5;
-            if (atCentre && this.trySettle(walker.tileX, walker.tileY, walker.strength)) continue;
+            if (atCentre && this.trySettle(walker.tileX, walker.tileY, walker.strength, walker.tribe)) continue;
             this.walkers[kept++] = walker;
         }
         this.walkers.length = kept;
     }
 
     /** Build on (tx, ty) if possible. Returns whether a building was placed. */
-    private trySettle(tx: number, ty: number, people: number): boolean {
+    private trySettle(tx: number, ty: number, people: number, tribe: TribeId): boolean {
         const level = this.fittingLevel(tx, ty, buildingLevel(this.heightmap, tx, ty));
         if (level === BuildingLevel.None) return false;
 
-        const building = new Building(this.nextBuildingId++, tx, ty, level, people);
+        const building = new Building(this.nextBuildingId++, tx, ty, level, people, tribe);
         this.buildings.push(building);
         this.setClaim(building, building.id);
         return true;
