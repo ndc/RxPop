@@ -127,13 +127,19 @@ describe('the warlord', () => {
         for (let y = 2; y < 31; y++) for (let x = 2; x < 31; x++) if ((x + y) % 2 === 0) map.raise(x, y);
         map.raise(26, 25);
         map.raise(25, 26);
-        const world = new World(map, 1, rivalIs('warlord'));
+        // Only the orders: no powers (with this much mana it would earthquake the hut
+        // first) and no land edits (it would flatten a spot for the walker to settle).
+        const source = PERSONA_SCRIPTS.warlord
+            .replace(/const POWER_USE = [0-9.]+/, 'const POWER_USE = 0')
+            .replace(/const THINK_EVERY = [0-9]+/, 'const THINK_EVERY = 1000000');
+        const world = new World(map, 1, [{ kind: 'human' }, { kind: 'script', source }]);
         startScripts(world, rx);
         world.buildings.push(new Building(1, 25, 25, BuildingLevel.Hut, 1, PLAYER));
         world.walkers.push(new Walker(1, 3, 3, 10, RIVAL));
-        world.tribes[RIVAL].mana = MAX_MANA;
-
-        for (let t = 0; t < 800 && world.buildings[0]?.tribe !== RIVAL; t++) world.step();
+        for (let t = 0; t < 800 && world.buildings[0]?.tribe !== RIVAL; t++) {
+            world.tribes[RIVAL].mana = MAX_MANA; // it only sends walkers with mana to spare
+            world.step();
+        }
         expect(world.god(RIVAL).logs.some((l) => l.includes('walker 1 (10) marches on (25, 25)'))).toBe(true);
         expect(world.buildings[0]?.tribe).toBe(RIVAL);
     });
@@ -148,20 +154,29 @@ describe('the warlord', () => {
 
 describe('the tyrant', () => {
     const POLICY_EVERY = constant('tyrant', 'POLICY_EVERY');
+    /** One of the tyrant's policy settings, e.g. ALL_OUT. */
+    function policyConstant(name: string): { raidAfter: number; raidRange: number } {
+        const match = PERSONA_SCRIPTS.tyrant.match(new RegExp(`const ${name} = \\{ raidAfter: (\\d+), raidRange: (\\d+) \\}`));
+        if (!match) throw new Error(`tyrant.js has no ${name}`);
+        return { raidAfter: Number(match[1]), raidRange: Number(match[2]) };
+    }
 
-    it('goes all out once it outnumbers the enemy', () => {
-        const world = rivalHutWorld('tyrant'); // the player has no one at all
-        for (let i = 0; i < POLICY_EVERY + 1; i++) world.step();
-        expect(world.god(RIVAL).logs.some((l) => l.endsWith('we outnumber them: all out'))).toBe(true);
-        expect(world.god(RIVAL).policy).toMatchObject({ raidAfter: 20, raidRange: 24 });
-    });
-
-    it('holds back while it is behind', () => {
+    it('goes all out once it outnumbers the enemy, and holds back once it is behind', () => {
         const world = frontWorld('tyrant');
-        world.buildings.find((b) => b.tribe === PLAYER)!.population = 40; // a crowded enemy castle
-        for (let i = 0; i < POLICY_EVERY + 1; i++) world.step();
+        const castle = world.buildings.find((b) => b.tribe === PLAYER)!;
+        const run = (enemyPeople: number) => {
+            for (let i = 0; i < POLICY_EVERY; i++) {
+                castle.population = enemyPeople;
+                world.step();
+                world.walkers.length = 0; // only the buildings count
+            }
+        };
+        run(0); // an empty enemy castle
+        expect(world.god(RIVAL).logs.some((l) => l.endsWith('we outnumber them: all out'))).toBe(true);
+        expect(world.god(RIVAL).policy).toMatchObject(policyConstant('ALL_OUT'));
+        run(40); // a crowded one
         expect(world.god(RIVAL).logs.some((l) => l.endsWith('we are behind: holding back'))).toBe(true);
-        expect(world.god(RIVAL).policy).toMatchObject({ raidAfter: 80, raidRange: 8 });
+        expect(world.god(RIVAL).policy).toMatchObject(policyConstant('HOLD_BACK'));
     });
 
     it('swamps the enemy\'s best building when it can\'t afford an earthquake', () => {

@@ -196,13 +196,47 @@ every order off, and **C** switches between raiding far and holding back. See
 
 ## The computer rival
 
-The rival plays [`src/scripts/builder.js`](src/scripts/builder.js), its
-persona. The settings at the top of that file change how it plays: how often it
+Pick the rival on the start menu. There are four built-in personas, easiest
+first. Each is an ordinary god script you can read and copy:
+
+| Rival | Script | How it plays |
+|---|---|---|
+| Seedling (easy) | [`seedling.js`](src/scripts/seedling.js) | Small edits every 3 s from a large reserve. No powers. It tells its people to wait long and raid only close by (`setPolicy`). |
+| Builder (normal) | [`builder.js`](src/scripts/builder.js) | The default. It grows its towns, rallies to buildings under attack with the beacon, and now and then strikes your best building with an earthquake or masses its people at the front. |
+| Warlord (hard) | [`warlord.js`](src/scripts/warlord.js) | The builder, thinking faster. Its people raid sooner and further, and when it has mana to spare it sends its strongest homeless walker against the nearest building of yours it can beat (`god.order`). |
+| Tyrant (brutal) | [`tyrant.js`](src/scripts/tyrant.js) | The warlord, faster still. Its people raid all out once it outnumbers you. When it can't afford an earthquake, it swamps the land around your best building. |
+
+The settings at the top of each script change how it plays: how often it
 thinks and how much it spends (`THINK_EVERY`, `MANA_RESERVE`, `MAX_COST`, the
-weights, `LOOK_AT`), and how it uses powers (`POWER_USE`, `AGGRESSION`). It
-rallies to its buildings under attack with the beacon, and now and then strikes
-your best building with an earthquake or masses its people at the front. A new
-persona is a new script registered in [`src/scripts/index.ts`](src/scripts/index.ts).
+weights, `LOOK_AT`), how it uses powers (`POWER_USE`, `AGGRESSION`), and, for
+the warlord and tyrant, its orders and policies. A new persona is a new script
+plus an entry in `PERSONAS` in [`src/scripts/index.ts`](src/scripts/index.ts).
+Every persona must pass the checks in
+[`personas.test.ts`](src/scripts/personas.test.ts): it keeps running, grows
+its settlement, keeps its mana reserve, and never damages a building by
+shaping the land.
+
+### How much harder?
+
+`npm run playtest` (about a minute) plays each rival against the one below
+it: script against script, on 20 islands (seeds 1–20, 48×48), from both
+sides, for 5 minutes each. It checks that the harder rival ends with more
+people in total and wins at least half the games. The last run:
+
+| Match | Harder rival won | Mean people (harder vs easier) |
+|---|---|---|
+| Builder vs Seedling | 38 of 40 | 390 vs 19 |
+| Warlord vs Builder | 21 of 40 | 146 vs 129 |
+| Tyrant vs Warlord | 24 of 40 | 182 vs 116 |
+| Tyrant vs Builder | 20 of 40 | 138 vs 133 |
+
+The Seedling is clearly easier. Above the Builder the steps are small. The
+Builder's simple growth is hard to beat on numbers, and most of the extra
+tactics that were tried (raiding sooner, more powers, more edits) cost the
+harder rivals more than they gained. Its earthquakes are the Builder's real
+weapon, which is why the Warlord and Tyrant only order walkers once they
+have 200 mana (`ORDER_ABOVE`): orders made early used up the mana an
+earthquake needs.
 
 ### Scripting the rival yourself
 
