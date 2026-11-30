@@ -33,12 +33,12 @@ export const BEACON_RADIUS = 4;
 /**
  * Walkers of a tribe with a beacon are drawn to it: any walker more than
  * BEACON_RADIUS from it heads there, unless it is out raiding (seeking some
- * other tile). Close to the beacon, walkers settle, wander and raid as usual.
+ * other tile) or under its god's order. Close to the beacon, walkers settle, wander and raid as usual.
  */
 export function pullToBeacons(walkers: Walker[], tribes: TribeState[]): void {
     for (const w of walkers) {
         const beacon = tribes[w.tribe]?.beacon;
-        if (!beacon) continue;
+        if (!beacon || w.isOrdered) continue;
         const goal = w.seeking;
         const raiding = goal !== null && (goal.tx !== beacon.tx || goal.ty !== beacon.ty);
         if (raiding) continue;

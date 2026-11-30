@@ -35,11 +35,11 @@ export const RAID_RETARGET_TICKS = 10;
  * Point every walker that has been homeless for RAID_AFTER_TICKS at the
  * nearest enemy building within RAID_RANGE (measured in tiles, diagonals
  * counting as one). Walkers with no enemy in range, or not yet raiding,
- * stop seeking and wander. Ties go to the first building in the list.
+ * stop seeking and wander. Walkers under their god's order are left alone. Ties go to the first building in the list.
  */
 export function chooseRaidTargets(walkers: Walker[], buildings: Building[]): void {
     for (const w of walkers) {
-        if (w.homelessTicks < RAID_AFTER_TICKS) continue;
+        if (w.homelessTicks < RAID_AFTER_TICKS || w.isOrdered) continue;
         let target: Building | null = null;
         let best = RAID_RANGE + 1;
         for (const b of buildings) {
