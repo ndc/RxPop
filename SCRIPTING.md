@@ -45,6 +45,7 @@ also `god.off(event, handler)` and `god.once(event, handler)`.
 | `buildingAttacked` | `{ tx, ty, result, attacker }` | Shortcut: one of **your** buildings was raided. |
 | `buildingLost` | `{ tx, ty, result, attacker }` | Shortcut: one of your buildings was captured or razed. |
 | `walkerHomeless` | a walker (see below) | One of your walkers has gone 5 s without finding a home. |
+| `command` | `{ name, tx, ty }` | You gave your script a command about tile `(tx, ty)`: **Shift+click** sends `'click'`, **Shift+right-click** `'rightClick'`, and **C** over the map `'key'`. Only your own script hears it, at the next tick. |
 
 All of a tick's events arrive before that tick's `tick` event.
 
@@ -186,6 +187,12 @@ Walkers raid enemy buildings within 12 tiles by themselves. This script sends a
 strong walker against a weaker building wherever it is. See
 [`src/scripts/examples/raider.js`](src/scripts/examples/raider.js); it is
 tested with the other examples.
+
+## Example: a commander (your commands)
+
+Shift+click sends your strongest free walker to a tile, Shift+right-click calls
+every order off, and **C** switches between raiding far and holding back. See
+[`src/scripts/examples/commander.js`](src/scripts/examples/commander.js).
 
 ## The computer rival
 

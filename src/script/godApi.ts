@@ -74,6 +74,8 @@ export interface GodEvents {
     buildingLost: { tx: number; ty: number; result: 'captured' | 'razed'; attacker: TribeId };
     /** One of your walkers has gone HOMELESS_NOTICE_TICKS without finding a home. */
     walkerHomeless: WalkerInfo;
+    /** Your player gave you a command about a tile (see World.issueCommand). Only you hear it. */
+    command: { name: string; tx: number; ty: number };
 }
 
 /**
@@ -298,6 +300,9 @@ export class GodApi {
                 case 'raid': this.emitter.emit('raid', { ...e }); break;
                 case 'terraform': this.emitter.emit('terraform', { x: e.x, y: e.y, action: e.action, tribe: e.tribe }); break;
                 case 'power': this.emitter.emit('power', { power: e.power, tx: e.tx, ty: e.ty, tribe: e.tribe }); break;
+                case 'command':
+                    if (e.tribe === this.tribe) this.emitter.emit('command', { name: e.name, tx: e.tx, ty: e.ty });
+                    break;
             }
         }
 
