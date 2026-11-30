@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { generateIsland } from './sim/heightmap';
+import { MAP_KIND_LABELS, type MapKind, generateMap } from './sim/mapgen';
 import { type Outcome, World } from './sim/world';
 import { type Controller, PLAYER, RIVAL } from './sim/tribe';
 import { findStartPositions } from './sim/startPositions';
@@ -33,6 +33,8 @@ import { KeyboardCamera } from './input/keyboardCamera';
 export interface GameOptions {
     /** Tiles along each side of the island. */
     mapSize: number;
+    /** Shape of the land. Saves from before shapes existed have none: they were continents. */
+    mapKind?: MapKind;
     /** Seed for the island and every random choice in the game. */
     seed: number;
     /** Persona of the computer rival (a script in src/scripts), or CUSTOM_RIVAL. */
@@ -112,6 +114,7 @@ export class Game {
         readonly options: GameOptions,
     ) {
         const { mapSize, seed } = options;
+        const mapKind = options.mapKind ?? 'continent';
         this.ui.className = 'game-ui';
         document.body.appendChild(this.ui);
 
@@ -126,7 +129,7 @@ export class Game {
         // --- World -------------------------------------------------------------
         // A new island from the seed, or a saved game carried on exactly where it was.
         const tribes: Controller[] = [playerController(options), rivalController(options)];
-        this.world = options.snapshot ? World.fromSnapshot(options.snapshot) : new World(generateIsland(mapSize, seed), seed, tribes);
+        this.world = options.snapshot ? World.fromSnapshot(options.snapshot) : new World(generateMap(mapKind, mapSize, seed), seed, tribes);
         const world = this.world;
         this.terrain = new TerrainMesh(world.heightmap);
         this.scene.add(this.terrain.mesh, createWater(mapSize, SEABED_COLOUR));
@@ -186,7 +189,7 @@ export class Game {
         leftColumn.className = 'left-column';
         this.ui.appendChild(leftColumn);
         const scripted = world.tribes[PLAYER].controller.kind === 'script' ? ' · you: script' : '';
-        this.hud = new Hud(leftColumn, `Seed ${seed} · ${mapSize}×${mapSize} · rival: ${options.rivalPersona}${scripted}`, {
+        this.hud = new Hud(leftColumn, `${MAP_KIND_LABELS[mapKind]} ${mapSize}×${mapSize} · seed ${seed} · rival: ${options.rivalPersona}${scripted}`, {
             togglePause: () => this.togglePause(),
             slower: () => this.changeSpeed(-1),
             faster: () => this.changeSpeed(1),
@@ -286,9 +289,9 @@ export class Game {
 
     /** Save this game into a slot. Returns false if it couldn't be written. */
     save(slot: number, slots = new SaveSlots()): boolean {
-        const { mapSize, seed, rivalPersona } = this.options;
+        const { mapSize, mapKind = 'continent', seed, rivalPersona } = this.options;
         // Between ticks, even if one is half done (its scripts still answering).
-        return slots.save(slot, { mapSize, seed, rivalPersona }, this.scripts.snapshot());
+        return slots.save(slot, { mapSize, mapKind, seed, rivalPersona }, this.scripts.snapshot());
     }
 
     /** The current result, for the menu or tests. */

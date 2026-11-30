@@ -8,20 +8,9 @@
 
 import { DEFAULT_MAX_HEIGHT, Heightmap, generateIsland, mulberry32 } from './heightmap';
 import { canStep, isLandTile } from './walker';
+import type { MapKind } from './mapKinds';
 
-export const MAP_KINDS = ['continent', 'archipelago', 'twin', 'lagoon'] as const;
-export type MapKind = typeof MAP_KINDS[number];
-
-export const MAP_KIND_LABELS: Readonly<Record<MapKind, string>> = {
-    continent: 'Continent',
-    archipelago: 'Archipelago',
-    twin: 'Twin isles',
-    lagoon: 'Lagoon',
-};
-
-export function isMapKind(value: unknown): value is MapKind {
-    return typeof value === 'string' && (MAP_KINDS as readonly string[]).includes(value);
-}
+export { MAP_KINDS, MAP_KIND_LABELS, type MapKind, isMapKind } from './mapKinds';
 
 /** Build a starting map of the given shape. The same kind, size and seed always give the same map. */
 export function generateMap(kind: MapKind, size: number, seed: number, maxHeight = DEFAULT_MAX_HEIGHT): Heightmap {

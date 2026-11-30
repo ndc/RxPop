@@ -67,5 +67,7 @@ describe('SaveSlots', () => {
 
     it('describes a slot for the menu', () => {
         expect(describeSlot({ slot: 1, savedAt: '', tick: 1850, options })).toBe('3:05 played · 32×32 · seed 5');
+        const archipelago = { ...options, mapKind: 'archipelago' as const };
+        expect(describeSlot({ slot: 1, savedAt: '', tick: 1850, options: archipelago })).toBe('3:05 played · Archipelago 32×32 · seed 5');
     });
 });

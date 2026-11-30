@@ -1,4 +1,5 @@
 import type { WorldSnapshot } from '../sim/snapshot';
+import { MAP_KIND_LABELS, type MapKind, isMapKind } from '../sim/mapKinds';
 
 /** Bump when the save format changes in a way old saves can't be read. */
 export const SAVE_VERSION = 1;
@@ -8,6 +9,8 @@ const KEY_PREFIX = 'save:';
 /** What a game was started with; needed to rebuild it on load. */
 export interface SaveOptions {
     mapSize: number;
+    /** Missing in saves from before map shapes existed. */
+    mapKind?: MapKind;
     seed: number;
     rivalPersona: string;
 }
@@ -100,9 +103,10 @@ function validSlot(slot: number): boolean {
     return Number.isInteger(slot) && slot >= 1 && slot <= SLOT_COUNT;
 }
 
-/** "3:05 played, Normal island, seed 1234" style text for a slot. */
+/** "3:05 played · Archipelago 48×48 · seed 1234" style text for a slot. */
 export function describeSlot(s: SlotSummary): string {
     const seconds = Math.floor(s.tick / 10);
     const played = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    return `${played} played · ${s.options.mapSize}×${s.options.mapSize} · seed ${s.options.seed}`;
+    const kind = isMapKind(s.options.mapKind) ? `${MAP_KIND_LABELS[s.options.mapKind]} ` : '';
+    return `${played} played · ${kind}${s.options.mapSize}×${s.options.mapSize} · seed ${s.options.seed}`;
 }
