@@ -57,7 +57,7 @@ describe.runIf(import.meta.env.MODE === 'playtest')('the persona ladder', () => 
         expect(wins).toBeGreaterThanOrEqual(games / 2);
     }, 120_000);
 
-    it('the seedling is clearly the easiest', () => {
-        expect(match('seedling', 'builder').wins).toBeGreaterThanOrEqual(30);
+    it('the hermit is clearly the easiest', () => {
+        expect(match('hermit', 'builder').wins).toBeGreaterThanOrEqual(30);
     }, 120_000);
 });

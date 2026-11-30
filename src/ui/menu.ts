@@ -80,18 +80,10 @@ export const MAP_SIZES: ReadonlyArray<{ label: string; size: number }> = [
 
 const MAX_SEED = 999_999;
 
-/** The rival menu's built-in options, in the order given (easiest first), with `selected` picked. */
-export function personaOptions(
-    personas: readonly Persona[],
-    difficultyNames: Readonly<Record<number, string>>,
-    selected: string,
-): string {
+/** The rival menu's built-in options, in the order given, each with how it plays, and `selected` picked. */
+export function personaOptions(personas: readonly Persona[], selected: string): string {
     return personas
-        .map((p) => {
-            const difficulty = difficultyNames[p.difficulty];
-            const label = difficulty ? `${p.label} (${difficulty})` : p.label;
-            return `<option value="${p.name}" title="${p.blurb}"${p.name === selected ? ' selected' : ''}>${label}</option>`;
-        })
+        .map((p) => `<option value="${p.name}"${p.name === selected ? ' selected' : ''}>${p.label}: ${p.style}</option>`)
         .join('');
 }
 
@@ -116,8 +108,8 @@ export class StartMenu {
     private readonly example: string;
 
     constructor(
-        /** Built-in rivals, easiest first, and the one picked at the start. */
-        rivals: { personas: readonly Persona[]; difficultyNames: Readonly<Record<number, string>>; selected: string },
+        /** Built-in rivals, and the one picked at the start. */
+        rivals: { personas: readonly Persona[]; selected: string },
         /** The script a custom rival starts as (and "Load example" brings back). */
         example: string,
         private readonly onStart: (choice: MenuChoice) => void,
@@ -151,7 +143,7 @@ export class StartMenu {
                 </label>
                 <label>Rival
                     <select data-id="persona">
-                        ${personaOptions(rivals.personas, rivals.difficultyNames, rivals.selected)}
+                        ${personaOptions(rivals.personas, rivals.selected)}
                         <option value="${CUSTOM_RIVAL}">Custom script…</option>
                     </select>
                 </label>

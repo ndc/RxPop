@@ -1,5 +1,5 @@
 // ============================================================================
-// Seedling: a gentle god, the easiest rival.
+// Hermit: a quiet god that keeps to itself.
 //
 // It tends its land slowly and makes small edits, and it keeps a large mana
 // reserve it never touches. It casts no powers at all, and it tells its people

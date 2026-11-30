@@ -4,7 +4,7 @@
 // them, load in their own sandboxes when a game starts.)
 import type { Game, GameOptions } from './game';
 import type * as THREE from 'three';
-import { DEFAULT_PERSONA, DIFFICULTY_NAMES, PERSONAS, PERSONA_SCRIPTS } from './scripts';
+import { DEFAULT_PERSONA, PERSONAS, PERSONA_SCRIPTS } from './scripts';
 import { SaveSlots } from './save/slots';
 import { StartMenu } from './ui/menu';
 
@@ -17,7 +17,7 @@ let renderer: THREE.WebGLRenderer | null = null;
 
 // The start menu starts a new island or continues a save; "Play again" comes back to it.
 const menu = new StartMenu(
-    { personas: PERSONAS, difficultyNames: DIFFICULTY_NAMES, selected: DEFAULT_PERSONA },
+    { personas: PERSONAS, selected: DEFAULT_PERSONA },
     PERSONA_SCRIPTS.builder,
     (choice) => void startGame({ ...choice, onPlayAgain: backToMenu }),
     (slot) => {
