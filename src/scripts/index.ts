@@ -32,7 +32,7 @@ export const PERSONAS: readonly Persona[] = [
     { name: 'seedling', label: 'Seedling', difficulty: 1, blurb: 'Tends its land slowly, casts no powers, and rarely raids.' },
     { name: 'builder', label: 'Builder', difficulty: 2, blurb: 'Grows its towns patiently, defends them, and strikes now and then.' },
     { name: 'warlord', label: 'Warlord', difficulty: 3, blurb: 'Builds like the builder, then sends its strongest walkers to take your towns.' },
-    { name: 'tyrant', label: 'Tyrant', difficulty: 4, blurb: 'Fast and ruthless: grows while behind, attacks all out once ahead, and swamps your towns.' },
+    { name: 'tyrant', label: 'Tyrant', difficulty: 4, blurb: 'Fast and ruthless: raids all out once it outnumbers you, and swamps your towns.' },
 ];
 
 /** The rival the menu picks unless you choose another. */

@@ -13,21 +13,22 @@
 // ============================================================================
 
 // --- Persona: tweak these to change how this god plays ----------------------
-const THINK_EVERY = 8;    // ticks between decisions (10 ticks = 1 second)
-const MANA_RESERVE = 20;  // mana always kept in hand, never spent (enough for a rally)
+const THINK_EVERY = 6;    // ticks between decisions (10 ticks = 1 second)
+const MANA_RESERVE = 10;  // mana always kept in hand, never spent
 const MAX_COST = 8;       // most mana spent on a single edit
 const GROW_WEIGHT = 1;    // how much it values growing its buildings...
 const SETTLE_WEIGHT = 0.6; // ...versus flattening land so walkers can settle
 const LOOK_AT = 5;        // buildings and walkers considered per decision
-const POWER_USE = 0.6;    // 0 = never casts powers, 1 = casts whenever it can
-const AGGRESSION = 0.6;   // 0 = only defends, 1 = strikes at every chance
+const POWER_USE = 0.4;    // 0 = never casts powers, 1 = casts whenever it can
+const AGGRESSION = 0.4;   // 0 = only defends, 1 = strikes at every chance
 const STRIKE_EVERY = 40;  // ticks between thinking about a strike
 const RALLY_COOLDOWN = 60; // ticks between rallies to buildings under attack
-const RAID_AFTER = 30;    // ticks a homeless walker looks for a home before raiding
-const RAID_RANGE = 16;    // tiles raiders look for enemy buildings by themselves
+const RAID_AFTER = 40;    // ticks a homeless walker looks for a home before raiding
+const RAID_RANGE = 14;    // tiles raiders look for enemy buildings by themselves
 const ORDER_EVERY = 20;   // ticks between sending a walker to attack
 const ORDER_RANGE = 28;   // furthest enemy building it sends a walker to, in tiles
 const MIN_HOMELESS = 20;  // leave walkers that just left home time to settle
+const ORDER_ABOVE = 200;  // only sends walkers to attack with this much mana: earthquakes come first
 
 const COSTS = { beacon: 20, earthquake: 120, order: 5 };
 
@@ -150,7 +151,7 @@ god.once('tick', () => god.setPolicy({ raidAfter: RAID_AFTER, raidRange: RAID_RA
 fromEvent(god, 'tick')
     .pipe(
         filter(({ tick }) => (tick + god.tribe) % ORDER_EVERY === 0),
-        filter(() => canAfford('order')),
+        filter(() => god.mana >= ORDER_ABOVE),
     )
     .subscribe(() => {
         const targets = god.enemyBuildings();

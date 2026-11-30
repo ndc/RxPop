@@ -1,9 +1,9 @@
 // ============================================================================
 // Tyrant: the hardest rival.
 //
-// Everything the warlord does (see warlord.js), faster and with more of its
-// mana in play. It also reads the war: while it is behind it keeps its people
-// home to grow, and once it outnumbers you it sends them raiding far. Its
+// Everything the warlord does (see warlord.js), thinking faster and looking
+// at more of its land. It also reads the war: while it is behind its people
+// behave as usual, and once it outnumbers you it sends them raiding far. Its
 // strikes are harsher too: an earthquake on your best building when it can
 // afford one, otherwise a swamp around it to choke its growth.
 //
@@ -14,22 +14,23 @@
 
 // --- Persona: tweak these to change how this god plays ----------------------
 const THINK_EVERY = 5;    // ticks between decisions (10 ticks = 1 second)
-const MANA_RESERVE = 20;  // mana always kept in hand, never spent (enough for a rally)
-const MAX_COST = 10;      // most mana spent on a single edit
+const MANA_RESERVE = 10;  // mana always kept in hand, never spent
+const MAX_COST = 8;       // most mana spent on a single edit
 const GROW_WEIGHT = 1;    // how much it values growing its buildings...
-const SETTLE_WEIGHT = 0.7; // ...versus flattening land so walkers can settle
+const SETTLE_WEIGHT = 0.6; // ...versus flattening land so walkers can settle
 const LOOK_AT = 6;        // buildings and walkers considered per decision
-const POWER_USE = 0.8;    // 0 = never casts powers, 1 = casts whenever it can
-const AGGRESSION = 0.8;   // 0 = only defends, 1 = strikes at every chance
+const POWER_USE = 0.4;    // 0 = never casts powers, 1 = casts whenever it can
+const AGGRESSION = 0.4;   // 0 = only defends, 1 = strikes at every chance
 const STRIKE_EVERY = 40;  // ticks between thinking about a strike
 const RALLY_COOLDOWN = 50; // ticks between rallies to buildings under attack
 const ORDER_EVERY = 10;   // ticks between sending a walker to attack
 const ORDER_RANGE = 32;   // furthest enemy building it sends a walker to, in tiles
 const MIN_HOMELESS = 15;  // leave walkers that just left home time to settle
+const ORDER_ABOVE = 200;  // only sends walkers to attack with this much mana: earthquakes come first
 const POLICY_EVERY = 50;  // ticks between rethinking how its people behave
 const AHEAD_BY = 1.3;     // it attacks once its people outnumber the enemy's this many times
-const HOLD_BACK = { raidAfter: 80, raidRange: 8 };  // policy while it is behind
-const ALL_OUT = { raidAfter: 20, raidRange: 24 };   // policy once it is ahead
+const HOLD_BACK = { raidAfter: 50, raidRange: 12 }; // policy while it is behind (the usual one)
+const ALL_OUT = { raidAfter: 30, raidRange: 18 };   // policy once it is ahead
 
 const COSTS = { beacon: 20, earthquake: 120, swamp: 80, order: 5 };
 
@@ -193,7 +194,7 @@ fromEvent(god, 'tick')
 fromEvent(god, 'tick')
     .pipe(
         filter(({ tick }) => (tick + god.tribe) % ORDER_EVERY === 0),
-        filter(() => canAfford('order')),
+        filter(() => god.mana >= ORDER_ABOVE),
     )
     .subscribe(() => {
         const targets = god.enemyBuildings();
