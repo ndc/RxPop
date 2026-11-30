@@ -198,6 +198,17 @@ During a game, the **⟨/⟩ Rival** panel shows the rival's script and its log.
 brings back the script the rival started with. An edit lasts until the game
 ends: a saved game keeps the script the rival started the game with.
 
+### Script vs script
+
+Set **You** to **Your script plays from the start** on the start menu, and the
+script in your panel plays your tribe from the very first tick. Pair it with any
+rival, including a custom one, and watch them play (speed up with `]`). Your
+clicks still work, so you can step in. A saved game of this kind restarts your
+script by itself when it is loaded.
+
+There is no command-line arena on purpose: scripts are only ever run in the
+browser's sandbox, never in Node, where a script could reach your files.
+
 When the rival was rewritten from built-in code into this script, it was
 play-tested against the old version: same rules, the same 8 islands, an idle
 opponent. Median rival population was 52 / 194 / 623 at 1 / 3 / 5 minutes,

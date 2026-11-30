@@ -19,7 +19,7 @@ import { GameOverScreen } from './ui/gameOver';
 import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
 import { AlertFeed, alertsFor } from './ui/alerts';
 import { ScriptPanel } from './ui/scriptPanel';
-import { rivalController } from './ui/menu';
+import { playerController, rivalController } from './ui/menu';
 import { Minimap } from './ui/minimap';
 import { Sfx } from './audio/sfx';
 import type { WorldSnapshot } from './sim/snapshot';
@@ -39,6 +39,8 @@ export interface GameOptions {
     rivalPersona: string;
     /** The rival's own script, when the player wrote one (see StartMenu). */
     rivalScript?: string;
+    /** Your own script, when it plays your tribe from the first tick (see StartMenu). */
+    playerScript?: string;
     /** Called when the player asks to play again from the result card. */
     onPlayAgain: () => void;
     /** Carry on a saved game instead of starting a new island (scripts restart). */
@@ -123,7 +125,7 @@ export class Game {
 
         // --- World -------------------------------------------------------------
         // A new island from the seed, or a saved game carried on exactly where it was.
-        const tribes: Controller[] = [{ kind: 'human' }, rivalController(options)];
+        const tribes: Controller[] = [playerController(options), rivalController(options)];
         this.world = options.snapshot ? World.fromSnapshot(options.snapshot) : new World(generateIsland(mapSize, seed), seed, tribes);
         const world = this.world;
         this.terrain = new TerrainMesh(world.heightmap);
@@ -183,7 +185,8 @@ export class Game {
         const leftColumn = document.createElement('div');
         leftColumn.className = 'left-column';
         this.ui.appendChild(leftColumn);
-        this.hud = new Hud(leftColumn, `Seed ${seed} · ${mapSize}×${mapSize} · rival: ${options.rivalPersona}`, {
+        const scripted = world.tribes[PLAYER].controller.kind === 'script' ? ' · you: script' : '';
+        this.hud = new Hud(leftColumn, `Seed ${seed} · ${mapSize}×${mapSize} · rival: ${options.rivalPersona}${scripted}`, {
             togglePause: () => this.togglePause(),
             slower: () => this.changeSpeed(-1),
             faster: () => this.changeSpeed(1),
@@ -193,7 +196,9 @@ export class Game {
         this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
+        // If your script plays from the start, the panel shows the script it is playing.
         this.scriptPanel = new ScriptPanel(world.god(PLAYER), this.scripts.forTribe(PLAYER), PERSONA_SCRIPTS.builder, leftColumn, {
+            initialSource: controllerSource(world.tribes[PLAYER].controller) ?? undefined,
             onOpen: () => this.rivalPanel.collapse(),
         });
         // The rival's script, its log, and Stop / Restart: watch it think, or change how it plays.

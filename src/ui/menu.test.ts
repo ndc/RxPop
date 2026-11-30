@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CUSTOM_RIVAL, RIVAL_SCRIPT_STORAGE_KEY, loadRivalScript, rivalController, saveRivalScript } from './menu';
+import * as rx from 'rxjs';
+import {
+    CUSTOM_RIVAL, RIVAL_SCRIPT_STORAGE_KEY, loadPanelScript, loadRivalScript, playerController, rivalController, saveRivalScript,
+} from './menu';
+import { SCRIPT_STORAGE_KEY } from './scriptPanel';
 import { Heightmap } from '../sim/heightmap';
 import { World } from '../sim/world';
-import { RIVAL } from '../sim/tribe';
+import { PLAYER, RIVAL } from '../sim/tribe';
+import { startScripts } from '../script/host';
 
 function memoryStorage(): { getItem(k: string): string | null; setItem(k: string, v: string): void; items: Map<string, string> } {
     const items = new Map<string, string>();
@@ -28,7 +33,32 @@ describe('rivalController', () => {
     });
 });
 
+describe('playerController', () => {
+    it('lets you play, or your script play your tribe from the first tick', () => {
+        expect(playerController({})).toEqual({ kind: 'human' });
+        expect(playerController({ playerScript: 'god.log(1);' })).toEqual({ kind: 'script', source: 'god.log(1);' });
+    });
+
+    it('starts a scripted player and rival together (script vs script)', async () => {
+        const world = new World(new Heightmap(8), 1, [
+            playerController({ playerScript: 'god.log("me");' }),
+            rivalController({ rivalPersona: CUSTOM_RIVAL, rivalScript: 'god.log("them");' }),
+        ]);
+        const states = startScripts(world, rx).map((h) => h.state);
+        expect(states).toEqual(['running', 'running']);
+        expect(world.god(PLAYER).logs).toContain('[0] me');
+        expect(world.god(RIVAL).logs).toContain('[0] them');
+    });
+});
+
 describe('rival script storage', () => {
+    it('reads your script panel\'s script for a scripted start', () => {
+        const storage = memoryStorage();
+        expect(loadPanelScript(storage)).toBeNull();
+        storage.setItem(SCRIPT_STORAGE_KEY, 'god.log(2);');
+        expect(loadPanelScript(storage)).toBe('god.log(2);');
+    });
+
     it('remembers the last custom rival script', () => {
         const storage = memoryStorage();
         expect(loadRivalScript(storage)).toBeNull();
