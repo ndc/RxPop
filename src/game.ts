@@ -7,7 +7,7 @@ import { findStartPositions } from './sim/startPositions';
 import { FixedStepLoop } from './sim/gameLoop';
 import { terraformCost } from './sim/mana';
 import { ScriptRunner } from './script/runner';
-import { PERSONA_SCRIPTS } from './scripts';
+import { PERSONA_SCRIPTS, controllerSource } from './scripts';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
 import { WalkerView } from './render/walkerView';
@@ -91,6 +91,7 @@ export class Game {
     private readonly powerBar: PowerBar;
     private readonly alertFeed: AlertFeed;
     private readonly scriptPanel: ScriptPanel;
+    private readonly rivalPanel: ScriptPanel;
     private readonly gameOver: GameOverScreen;
     private readonly minimap: Minimap;
     private readonly sfx = new Sfx();
@@ -192,7 +193,19 @@ export class Game {
         this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
-        this.scriptPanel = new ScriptPanel(world.god(PLAYER), this.scripts.forTribe(PLAYER), PERSONA_SCRIPTS.builder, leftColumn);
+        this.scriptPanel = new ScriptPanel(world.god(PLAYER), this.scripts.forTribe(PLAYER), PERSONA_SCRIPTS.builder, leftColumn, {
+            onOpen: () => this.rivalPanel.collapse(),
+        });
+        // The rival's script, its log, and Stop / Restart: watch it think, or change how it plays.
+        // An edit lasts for this session; a saved game keeps the script the rival started with.
+        const rivalSource = controllerSource(world.tribes[RIVAL].controller) ?? '';
+        this.rivalPanel = new ScriptPanel(world.god(RIVAL), this.scripts.forTribe(RIVAL), rivalSource, leftColumn, {
+            toggleLabel: '⟨/⟩ Rival',
+            title: 'The rival\'s script',
+            storageKey: null,
+            exampleLabel: 'Reset',
+            onOpen: () => this.scriptPanel.collapse(),
+        });
         this.gameOver = new GameOverScreen(() => options.onPlayAgain(), this.ui);
         this.minimap = new Minimap(mapSize, (tx, ty) => this.focusOn(tx, ty), this.ui);
         this.saveDialog = new SaveDialog((slot) => this.save(slot), new SaveSlots(), this.ui);
@@ -307,6 +320,7 @@ export class Game {
         this.effects.update(Math.min(elapsed, 0.1));
         this.alertFeed.update(now);
         this.scriptPanel.update(now);
+        this.rivalPanel.update(now);
         this.minimap.update(world, now, this.viewFootprint());
         this.keyboardCamera.update(Math.min(elapsed, 0.1)); // cap so a stalled tab doesn't jump the camera
         this.controls.update();

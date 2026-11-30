@@ -186,6 +186,18 @@ rallies to its buildings under attack with the beacon, and now and then strikes
 your best building with an earthquake or masses its people at the front. A new
 persona is a new script registered in [`src/scripts/index.ts`](src/scripts/index.ts).
 
+### Scripting the rival yourself
+
+Pick **Custom script…** as the rival on the start menu and write the rival's
+script there (it starts as a copy of the builder, and is kept between visits).
+The rival's `god` is the same API as yours, from its own side: `god.tribe` is
+`1`, and `myBuildings()` are its buildings.
+
+During a game, the **⟨/⟩ Rival** panel shows the rival's script and its log.
+**Stop** it, or edit it and **Restart**, to try out a change on the spot. **Reset**
+brings back the script the rival started with. An edit lasts until the game
+ends: a saved game keeps the script the rival started the game with.
+
 When the rival was rewritten from built-in code into this script, it was
 play-tested against the old version: same rules, the same 8 islands, an idle
 opponent. Median rival population was 52 / 194 / 623 at 1 / 3 / 5 minutes,

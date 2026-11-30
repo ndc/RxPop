@@ -1,7 +1,7 @@
 import type { World } from '../sim/world';
 import type { WorldSnapshot } from '../sim/snapshot';
 import type { TribeId } from '../sim/tribe';
-import { personaScript } from '../scripts';
+import { controllerSource } from '../scripts';
 import type { ScriptState } from './host';
 import type { SandboxPort } from './protocol';
 import { SandboxedScriptHost, type SandboxTimeouts, createWorkerPort } from './workerHost';
@@ -44,9 +44,8 @@ export class ScriptRunner {
     startControllerScripts(): Promise<ScriptState[]> {
         const starts: Promise<ScriptState>[] = [];
         for (const tribe of this.world.tribes) {
-            const c = tribe.controller;
-            if (c.kind === 'human') continue;
-            starts.push(this.start(tribe.id, c.kind === 'script' ? c.source : personaScript(c.persona)));
+            const source = controllerSource(tribe.controller);
+            if (source !== null) starts.push(this.start(tribe.id, source));
         }
         return Promise.all(starts);
     }
