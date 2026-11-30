@@ -1,8 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import * as rx from 'rxjs';
 import {
-    CUSTOM_RIVAL, RIVAL_SCRIPT_STORAGE_KEY, loadPanelScript, loadRivalScript, playerController, rivalController, saveRivalScript,
+    CUSTOM_RIVAL, RIVAL_SCRIPT_STORAGE_KEY, loadPanelScript, loadRivalScript, personaOptions, playerController, rivalController,
+    saveRivalScript,
 } from './menu';
+
+describe('personaOptions', () => {
+    const personas = [
+        { name: 'easy', label: 'Easy', difficulty: 1, blurb: 'gentle' },
+        { name: 'hard', label: 'Hard', difficulty: 3, blurb: 'fierce' },
+    ];
+
+    it('lists the rivals in order, labelled with their difficulty, with one selected', () => {
+        const html = personaOptions(personas, { 1: 'easy', 3: 'hard' }, 'hard');
+        expect(html).toBe(
+            '<option value="easy" title="gentle">Easy (easy)</option>'
+            + '<option value="hard" title="fierce" selected>Hard (hard)</option>',
+        );
+    });
+
+    it('leaves the label alone for an unnamed difficulty', () => {
+        expect(personaOptions(personas.slice(0, 1), {}, 'none')).toBe('<option value="easy" title="gentle">Easy</option>');
+    });
+});
 import { SCRIPT_STORAGE_KEY } from './scriptPanel';
 import { Heightmap } from '../sim/heightmap';
 import { World } from '../sim/world';

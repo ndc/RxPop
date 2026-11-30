@@ -7,6 +7,28 @@ export const PERSONA_SCRIPTS: Record<string, string> = {
     builder,
 };
 
+/** A built-in rival as the start menu offers it. */
+export interface Persona {
+    /** Key into PERSONA_SCRIPTS, and what a save stores. */
+    name: string;
+    label: string;
+    /** 1 is the easiest. */
+    difficulty: number;
+    /** One line on how it plays. */
+    blurb: string;
+}
+
+/** What each difficulty is called on the menu. */
+export const DIFFICULTY_NAMES: Readonly<Record<number, string>> = { 1: 'easy', 2: 'normal', 3: 'hard', 4: 'brutal' };
+
+/** The built-in rivals, easiest first. */
+export const PERSONAS: readonly Persona[] = [
+    { name: 'builder', label: 'Builder', difficulty: 2, blurb: 'Grows its towns patiently, defends them, and strikes now and then.' },
+];
+
+/** The rival the menu picks unless you choose another. */
+export const DEFAULT_PERSONA = 'builder';
+
 export function personaScript(persona: string): string {
     const source = PERSONA_SCRIPTS[persona];
     if (source === undefined) throw new RangeError(`unknown persona "${persona}"`);
