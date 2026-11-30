@@ -146,6 +146,40 @@ describe('the warlord', () => {
     });
 });
 
+describe('the tyrant', () => {
+    const POLICY_EVERY = constant('tyrant', 'POLICY_EVERY');
+
+    it('goes all out once it outnumbers the enemy', () => {
+        const world = rivalHutWorld('tyrant'); // the player has no one at all
+        for (let i = 0; i < POLICY_EVERY + 1; i++) world.step();
+        expect(world.god(RIVAL).logs.some((l) => l.endsWith('we outnumber them: all out'))).toBe(true);
+        expect(world.god(RIVAL).policy).toMatchObject({ raidAfter: 20, raidRange: 24 });
+    });
+
+    it('holds back while it is behind', () => {
+        const world = frontWorld('tyrant');
+        world.buildings.find((b) => b.tribe === PLAYER)!.population = 40; // a crowded enemy castle
+        for (let i = 0; i < POLICY_EVERY + 1; i++) world.step();
+        expect(world.god(RIVAL).logs.some((l) => l.endsWith('we are behind: holding back'))).toBe(true);
+        expect(world.god(RIVAL).policy).toMatchObject({ raidAfter: 80, raidRange: 8 });
+    });
+
+    it('swamps the enemy\'s best building when it can\'t afford an earthquake', () => {
+        const world = frontWorld('tyrant');
+        const castle = world.buildings.find((b) => b.tribe === PLAYER)!;
+        const casts: string[] = [];
+        world.god(PLAYER).on('power', (e) => { if (e.tribe === RIVAL) casts.push(e.power); });
+        for (let i = 0; i < 1000 && !casts.includes('swamp'); i++) {
+            world.tribes[RIVAL].mana = 110; // a swamp, but not an earthquake
+            world.step();
+            world.walkers.length = 0;
+        }
+        expect(casts).toContain('swamp');
+        expect(casts).not.toContain('earthquake');
+        expect(world.god(RIVAL).logs.some((l) => l.includes(`swamp around the enemy at (${castle.tx}, ${castle.ty})`))).toBe(true);
+    });
+});
+
 describe('the seedling', () => {
     it('never casts a power', () => {
         expect(rivalCasts(frontWorld('seedling'), 1000)).toEqual([]);
