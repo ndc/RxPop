@@ -79,19 +79,49 @@ export class ScriptRunner {
         };
     }
 
-    /** Run one tick: the simulation, then every script in tribe order. */
+    /**
+     * Run one tick: the simulation, then every script in tribe order.
+     *
+     * When nothing else is queued the simulation runs before this returns, so
+     * the world has already moved on when the caller next draws it (the game
+     * loop's `alpha` assumes so; otherwise walkers would be drawn a tick behind
+     * and snap back). Only the scripts' answers are waited for.
+     */
     step(): Promise<void> {
+        if (this.queued === 0 && !this.closed) {
+            let events: ReturnType<World['stepSimulation']>;
+            try {
+                events = this.beginTick();
+            } catch (error) {
+                return Promise.reject(error);
+            }
+            return this.enqueue(() => this.finishTick(events));
+        }
         return this.enqueue(async () => {
             if (this.closed) return;
-            this.tickStart = this.world.snapshot();
-            try {
-                const events = this.world.stepSimulation();
-                const hosts = [...this.hosts.values()].sort((a, b) => a.tribe - b.tribe);
-                for (const host of hosts) await host.runTick(events);
-            } finally {
-                this.tickStart = null;
-            }
+            await this.finishTick(this.beginTick());
         });
+    }
+
+    /** Remember the world as it was, then run the simulation part of a tick. */
+    private beginTick(): ReturnType<World['stepSimulation']> {
+        this.tickStart = this.world.snapshot();
+        try {
+            return this.world.stepSimulation();
+        } catch (error) {
+            this.tickStart = null;
+            throw error;
+        }
+    }
+
+    /** Let every script hear the tick, in tribe order. */
+    private async finishTick(events: ReturnType<World['stepSimulation']>): Promise<void> {
+        try {
+            const hosts = [...this.hosts.values()].sort((a, b) => a.tribe - b.tribe);
+            for (const host of hosts) await host.runTick(events);
+        } finally {
+            this.tickStart = null;
+        }
     }
 
     /**

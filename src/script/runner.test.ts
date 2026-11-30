@@ -76,7 +76,7 @@ describe('ScriptRunner', () => {
     it('saves from before a half-done tick', async () => {
         const w = world();
         // A sandbox whose answers for ticks wait until released.
-        let release = () => {};
+        let release: (() => void) | null = null;
         const heldPort = (): SandboxPort => {
             const port = inProcessPort();
             const post = port.postMessage.bind(port);
@@ -90,12 +90,25 @@ describe('ScriptRunner', () => {
         await runner.start(RIVAL, `god.on('tick', () => god.raise(5, 5));`);
         const between = JSON.stringify(runner.snapshot());
         const tick = runner.step();
-        while (w.tick === 0) await Promise.resolve(); // the simulation has run; the script has not answered
+        while (!release) await Promise.resolve(); // the simulation has run; the script has not answered
+        expect(w.tick).toBe(1);
         expect(JSON.stringify(runner.snapshot())).toBe(between);
-        release();
+        (release as () => void)();
         await tick;
         expect(runner.snapshot().tick).toBe(1);
         expect(w.heightmap.get(5, 5)).toBe(1);
+    });
+
+    it('runs the simulation before step returns when nothing else is queued', async () => {
+        const w = world();
+        const runner = new ScriptRunner(w, inProcessPort, TIMEOUTS);
+        await runner.start(RIVAL, `god.on('tick', () => god.log('heard'));`);
+        const tick = runner.step();
+        // Drawn straight after this (same frame), the world must already be on tick 1.
+        expect(w.tick).toBe(1);
+        expect(runner.busy).toBe(true); // the script has not answered yet
+        await tick;
+        expect(w.god(RIVAL).logs.filter((l) => l.includes('heard'))).toEqual(['[1] heard']);
     });
 
     it('does nothing more once stopped for good', async () => {
