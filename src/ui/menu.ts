@@ -1,10 +1,57 @@
 import { SaveSlots, type SlotSummary, describeSlot } from '../save/slots';
+import type { Controller } from '../sim/tribe';
 
 /** What the player picked on the start menu. */
 export interface MenuChoice {
     mapSize: number;
     seed: number;
+    /** A built-in persona, or CUSTOM_RIVAL when the rival plays `rivalScript`. */
     rivalPersona: string;
+    /** The rival's script, when the player wrote one (rivalPersona is then CUSTOM_RIVAL). */
+    rivalScript?: string;
+}
+
+/** The rival option that plays the player's own script instead of a persona. */
+export const CUSTOM_RIVAL = 'custom';
+/** localStorage key holding the last custom rival script. */
+export const RIVAL_SCRIPT_STORAGE_KEY = 'rivalScript';
+
+/** Who plays the rival for a menu choice: a persona, or the player's script. */
+export function rivalController(choice: Pick<MenuChoice, 'rivalPersona' | 'rivalScript'>): Controller {
+    return choice.rivalScript !== undefined
+        ? { kind: 'script', source: choice.rivalScript }
+        : { kind: 'ai', persona: choice.rivalPersona };
+}
+
+/** Where the custom rival script is kept: localStorage in the game, a fake in tests. */
+export interface ScriptStorage {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+function defaultStorage(): ScriptStorage | null {
+    try {
+        return globalThis.localStorage ?? null;
+    } catch {
+        return null; // storage blocked
+    }
+}
+
+/** The last custom rival script, or null if none was kept (or storage is blocked). */
+export function loadRivalScript(storage = defaultStorage()): string | null {
+    try {
+        return storage?.getItem(RIVAL_SCRIPT_STORAGE_KEY) ?? null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveRivalScript(source: string, storage = defaultStorage()): void {
+    try {
+        storage?.setItem(RIVAL_SCRIPT_STORAGE_KEY, source);
+    } catch {
+        // storage blocked or full: the script just isn't remembered
+    }
 }
 
 export const MAP_SIZES: ReadonlyArray<{ label: string; size: number }> = [
@@ -21,8 +68,8 @@ export function randomSeed(): number {
 }
 
 /**
- * The title card: pick a map size, a seed and the rival's persona, then
- * start. The same seed, size and rival always give the same island and the
+ * The title card: pick a map size, a seed and the rival (a persona, or a
+ * script of your own), then start. The same seed, size and rival always give the same island and the
  * same rival behaviour, so a good game can be replayed. The menu keeps the
  * last choices when it comes back after a game.
  */
@@ -31,9 +78,11 @@ export class StartMenu {
     private readonly size: HTMLSelectElement;
     private readonly seed: HTMLInputElement;
     private readonly persona: HTMLSelectElement;
+    private readonly rivalScript: HTMLTextAreaElement;
 
     constructor(
-        personas: string[],
+        /** Built-in personas by name, with their scripts (the first is the custom rival's example). */
+        personas: Record<string, string>,
         private readonly onStart: (choice: MenuChoice) => void,
         private readonly onLoad: (slot: number) => void = () => {},
         private readonly slots = new SaveSlots(),
@@ -59,9 +108,18 @@ export class StartMenu {
                 </label>
                 <label>Rival
                     <select data-id="persona">
-                        ${personas.map((p) => `<option value="${p}">${capitalise(p)}</option>`).join('')}
+                        ${Object.keys(personas).map((p) => `<option value="${p}">${capitalise(p)}</option>`).join('')}
+                        <option value="${CUSTOM_RIVAL}">Custom script…</option>
                     </select>
                 </label>
+                <div class="menu-rival-script" data-id="rival-script-box" hidden>
+                    <textarea class="sp-editor" data-id="rival-script" spellcheck="false" wrap="off"
+                        aria-label="Rival script source"></textarea>
+                    <div class="menu-rival-actions">
+                        <span>The rival's god plays this script, sandboxed like yours.</span>
+                        <button type="button" data-id="rival-example">Load example</button>
+                    </div>
+                </div>
                 <button type="submit" class="menu-start">Start</button>
                 <div class="menu-status" data-id="status" role="status"></div>
                 <div class="menu-saves" data-id="saves"></div>
@@ -72,6 +130,16 @@ export class StartMenu {
         this.size = find<HTMLSelectElement>('size');
         this.seed = find<HTMLInputElement>('seed');
         this.persona = find<HTMLSelectElement>('persona');
+        this.rivalScript = find<HTMLTextAreaElement>('rival-script');
+        const example = Object.values(personas)[0] ?? '';
+        this.rivalScript.value = loadRivalScript() ?? example;
+        this.rivalScript.addEventListener('input', () => saveRivalScript(this.rivalScript.value));
+        find('rival-example').addEventListener('click', () => {
+            this.rivalScript.value = example;
+            saveRivalScript(example);
+        });
+        const scriptBox = find('rival-script-box');
+        this.persona.addEventListener('change', () => { scriptBox.hidden = this.persona.value !== CUSTOM_RIVAL; });
         this.size.value = '48';
         this.seed.value = String(randomSeed());
         find('reroll').addEventListener('click', () => { this.seed.value = String(randomSeed()); });
@@ -116,10 +184,12 @@ export class StartMenu {
 
     private choice(): MenuChoice {
         const seed = Math.round(Number(this.seed.value));
+        const custom = this.persona.value === CUSTOM_RIVAL;
         return {
             mapSize: Number(this.size.value),
             seed: Number.isFinite(seed) && seed >= 1 ? Math.min(seed, MAX_SEED) : randomSeed(),
             rivalPersona: this.persona.value,
+            ...(custom ? { rivalScript: this.rivalScript.value } : {}),
         };
     }
 }
