@@ -7,11 +7,28 @@ export const SCRIPT_STORAGE_KEY = 'godScript';
 /** How often the log view is refreshed while the panel is open (ms). */
 const LOG_REFRESH_MS = 250;
 
+/** How one script panel looks and keeps its source. The defaults are your own god's panel. */
+export interface ScriptPanelOptions {
+    /** Text of the button that opens and closes the panel. */
+    toggleLabel?: string;
+    title?: string;
+    /** localStorage key the source is kept under, or null to keep nothing. */
+    storageKey?: string | null;
+    /** What the editor starts with, instead of the kept source or the example. */
+    initialSource?: string;
+    /** Text of the button that puts `exampleSource` back in the editor. */
+    exampleLabel?: string;
+    /** Called when the panel is opened (e.g. to close another one). */
+    onOpen?: () => void;
+}
+
 /**
- * A collapsible panel for scripting your own god: a code editor, Run/Stop,
- * the script's state and its log. The script runs alongside your clicks;
- * both spend the same mana. The source is kept in localStorage between visits.
- * The script runs in a sandbox (see ScriptRunner), never in this page.
+ * A collapsible panel for scripting a god: a code editor, Run/Stop, the
+ * script's state and its log. Your own god's script runs alongside your
+ * clicks; both spend the same mana. The source is kept in localStorage
+ * between visits. The rival's god gets the same panel (see Game), so you can
+ * watch its log and change how it plays. A script runs in a sandbox (see
+ * ScriptRunner), never in this page.
  */
 export class ScriptPanel {
     private readonly root: HTMLElement;
@@ -31,14 +48,16 @@ export class ScriptPanel {
         private readonly script: TribeScript,
         exampleSource: string,
         parent: HTMLElement = document.body,
+        options: ScriptPanelOptions = {},
     ) {
+        const storageKey = options.storageKey === undefined ? SCRIPT_STORAGE_KEY : options.storageKey;
         this.root = document.createElement('div');
         this.root.className = 'script-panel collapsed';
         this.root.innerHTML = `
-            <button type="button" class="sp-toggle" title="Script your god">⟨/⟩ Script</button>
+            <button type="button" class="sp-toggle" title="${options.title ?? 'Script your god'}">${options.toggleLabel ?? '⟨/⟩ Script'}</button>
             <div class="sp-body">
                 <div class="sp-head">
-                    <strong>Your god's script</strong>
+                    <strong>${options.title ?? 'Your god\'s script'}</strong>
                     <span class="sp-state" data-id="state">stopped</span>
                 </div>
                 <textarea class="sp-editor" data-id="editor" spellcheck="false" wrap="off"
@@ -46,7 +65,7 @@ export class ScriptPanel {
                 <div class="sp-actions">
                     <button type="button" data-id="run">Run</button>
                     <button type="button" data-id="stop">Stop</button>
-                    <button type="button" data-id="example" class="sp-quiet">Load example</button>
+                    <button type="button" data-id="example" class="sp-quiet">${options.exampleLabel ?? 'Load example'}</button>
                 </div>
                 <pre class="sp-log" data-id="log" aria-label="Script log"></pre>
             </div>`;
@@ -59,24 +78,36 @@ export class ScriptPanel {
         this.stateLabel = find('state');
         this.logView = find('log');
 
-        this.editor.value = loadSource() ?? exampleSource;
-        this.editor.addEventListener('input', () => saveSource(this.editor.value));
+        const keep = (source: string): void => { if (storageKey) saveSource(storageKey, source); };
+        this.editor.value = options.initialSource ?? (storageKey ? loadSource(storageKey) : null) ?? exampleSource;
+        this.editor.addEventListener('input', () => keep(this.editor.value));
         // Tab inserts spaces instead of leaving the editor.
         this.editor.addEventListener('keydown', (e) => {
             if (e.key !== 'Tab') return;
             e.preventDefault();
             this.editor.setRangeText('    ', this.editor.selectionStart, this.editor.selectionEnd, 'end');
-            saveSource(this.editor.value);
+            keep(this.editor.value);
         });
 
-        this.root.querySelector('.sp-toggle')!.addEventListener('click', () => this.root.classList.toggle('collapsed'));
+        this.root.querySelector('.sp-toggle')!.addEventListener('click', () => {
+            const opening = this.root.classList.toggle('collapsed') === false;
+            if (opening) {
+                this.lastRefresh = -Infinity; // show the state and log at once
+                options.onOpen?.();
+            }
+        });
         this.runButton.addEventListener('click', () => this.run());
         this.stopButton.addEventListener('click', () => this.stop());
         find('example').addEventListener('click', () => {
             this.editor.value = exampleSource;
-            saveSource(exampleSource);
+            keep(exampleSource);
         });
-        this.showState('stopped');
+        this.showState(this.script.state);
+    }
+
+    /** Close the panel (its script keeps running). */
+    collapse(): void {
+        this.root.classList.add('collapsed');
     }
 
     /** Start the editor's script (restarting it if one is running). */
@@ -116,17 +147,17 @@ export class ScriptPanel {
     }
 }
 
-function loadSource(): string | null {
+function loadSource(key: string): string | null {
     try {
-        return localStorage.getItem(SCRIPT_STORAGE_KEY);
+        return localStorage.getItem(key);
     } catch {
         return null; // storage blocked: start from the example
     }
 }
 
-function saveSource(source: string): void {
+function saveSource(key: string, source: string): void {
     try {
-        localStorage.setItem(SCRIPT_STORAGE_KEY, source);
+        localStorage.setItem(key, source);
     } catch {
         // storage blocked: the script just isn't remembered
     }
