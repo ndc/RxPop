@@ -2,6 +2,7 @@ import type { World } from '../sim/world';
 import type { TribeId } from '../sim/tribe';
 import { type GodApi, describeError } from './godApi';
 import { personaScript } from '../scripts';
+import { type GodFacade, createGodFacade } from './facade';
 
 /** A script is disabled once its handlers throw this many times within ERROR_WINDOW_TICKS. */
 export const MAX_ERRORS = 5;
@@ -11,7 +12,7 @@ export type ScriptState = 'running' | 'stopped' | 'failed';
 
 /**
  * Runs one tribe's script. The source is the body of a function called once
- * with `god` (the tribe's GodApi) and `rx` (the RxJS library, or whatever
+ * with `god` (a frozen facade of the tribe's GodApi, see facade.ts) and `rx` (the RxJS library, or whatever
  * library object the caller injects). The script sets up its handlers and
  * returns; from then on the game calls them at the end of each tick.
  *
@@ -46,9 +47,9 @@ export class ScriptHost {
         this.god.onError((error, event) => this.handlerFailed(error, String(event)));
         try {
             // The script is the body of `function (god, rx) { ... }`.
-            const run = new Function('god', 'rx', `"use strict";\n${this.source}`) as (god: GodApi, rx: unknown) => void;
+            const run = new Function('god', 'rx', `"use strict";\n${this.source}`) as (god: GodFacade, rx: unknown) => void;
             this.stateValue = 'running';
-            run(this.god, this.rx);
+            run(createGodFacade(this.god), this.rx);
             this.god.log('script started');
         } catch (error) {
             this.fail(`script failed to start: ${describeError(error)}`);

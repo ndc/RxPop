@@ -111,6 +111,41 @@ describe('ScriptHost', () => {
         expect(run()).toEqual(run());
     });
 
+    it('hands scripts a frozen god without the world or host-side methods', () => {
+        const { world, host } = scriptWorld(`
+            god.log('world', typeof god.world);
+            for (const name of ['dispatch', 'onError', 'removeAllListeners', 'emitter', 'logs']) {
+                god.log(name, typeof god[name]);
+            }
+            god.log('frozen', Object.isFrozen(god));
+            try { god.tribe = 0; } catch (e) { god.log('assign', e.name); }
+            god.log('proto', Object.getPrototypeOf(god) === Object.prototype);
+        `);
+        expect(host.state).toBe('running');
+        expect(host.god.logs).toEqual([
+            '[0] world undefined',
+            '[0] dispatch undefined',
+            '[0] onError undefined',
+            '[0] removeAllListeners undefined',
+            '[0] emitter undefined',
+            '[0] logs undefined',
+            '[0] frozen true',
+            '[0] assign TypeError',
+            '[0] proto true',
+            '[0] script started',
+        ]);
+        expect(() => world.step()).not.toThrow();
+    });
+
+    it('the facade shows live values', () => {
+        const { world, host } = scriptWorld(`
+            god.on('tick', () => god.log('tick', god.tick, 'mana', god.mana));
+        `);
+        world.tribes[RIVAL].mana = 7;
+        world.step();
+        expect(host.god.logs).toContain('[1] tick 1 mana 7');
+    });
+
     it('scripts are plain JavaScript: RxJS is optional', () => {
         const { world, host } = scriptWorld(`
             let seen = 0;
