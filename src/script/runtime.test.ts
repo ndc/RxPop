@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as rx from 'rxjs';
 import { Heightmap, generateIsland } from '../sim/heightmap';
 import { World } from '../sim/world';
+import { Walker } from '../sim/walker';
 import { findStartPositions } from '../sim/startPositions';
 import { type Controller, PLAYER, RIVAL } from '../sim/tribe';
 import { personaScript } from '../scripts';
@@ -139,6 +140,23 @@ describe('replayOps', () => {
         expect(w.heightmap.get(5, 5)).toBe(before + 1);
         expect(api.logs).toEqual([]);
         expect(replayOps(api, 'not an array')).toBe(true);
+    });
+
+    it('replays orders, dropping malformed ones', () => {
+        const w = world();
+        for (let y = 1; y <= 15; y++) for (let x = 1; x <= 15; x++) w.heightmap.raise(x, y);
+        w.walkers.push(new Walker(7, 3, 3, 1, RIVAL));
+        const api = w.god(RIVAL);
+        api.beginTick();
+        expect(replayOps(api, [
+            { kind: 'order', walker: '7', tx: 9, ty: 9, ok: true },
+            { kind: 'order', walker: 7, tx: Infinity, ty: 9, ok: true },
+            { kind: 'dismiss', walker: 7.5, ok: true },
+            { kind: 'order', walker: 7, tx: 9, ty: 9, ok: true },
+        ])).toBe(true);
+        expect(w.walkers[0].seeking).toEqual({ tx: 9, ty: 9 });
+        expect(replayOps(api, [{ kind: 'dismiss', walker: 7, ok: true }])).toBe(true);
+        expect(w.walkers[0].isOrdered).toBe(false);
     });
 
     it('cannot exceed the action budget or spend mana the tribe does not have', () => {
