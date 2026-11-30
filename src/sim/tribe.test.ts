@@ -6,6 +6,7 @@ import { World } from './world';
 import { MANA_PER_PERSON_PER_TICK, STARTING_MANA } from './mana';
 import { type Controller, PLAYER, RIVAL } from './tribe';
 import { findStartPositions } from './startPositions';
+import { MAP_KINDS, generateMap, landComponents } from './mapgen';
 import { Walker, isLandTile } from './walker';
 
 const TWO_TRIBES: Controller[] = [{ kind: 'human' }, { kind: 'ai', persona: 'builder' }];
@@ -113,6 +114,30 @@ describe('starting positions', () => {
         expect(isLandTile(map, a.tx, a.ty)).toBe(true);
         expect(isLandTile(map, b.tx, b.ty)).toBe(true);
         expect(Math.hypot(a.tx - b.tx, a.ty - b.ty)).toBeGreaterThan(map.size * 0.35);
+    });
+
+    it('starts both tribes on the same piece of land, not on a stray islet', () => {
+        // A big island on the left and a small one far to the right. Farthest-apart
+        // land would put one tribe on the islet; both must start on the big island.
+        const map = new Heightmap(40);
+        for (let y = 5; y <= 30; y++) for (let x = 5; x <= 20; x++) if (map.get(x, y) === 0) map.raise(x, y);
+        for (let y = 30; y <= 33; y++) for (let x = 33; x <= 36; x++) if (map.get(x, y) === 0) map.raise(x, y);
+        const [a, b] = findStartPositions(map)!;
+        expect(a.tx).toBeLessThan(21);
+        expect(b.tx).toBeLessThan(21);
+    });
+
+    it('starts the tribes within walking reach of each other on every map shape', () => {
+        for (const kind of MAP_KINDS) {
+            for (const seed of [1, 2, 3, 4, 5]) {
+                const map = generateMap(kind, 48, seed);
+                const [a, b] = findStartPositions(map)!;
+                const [main] = landComponents(map);
+                expect(main).toContain(a.ty * 48 + a.tx);
+                expect(main).toContain(b.ty * 48 + b.tx);
+                expect(Math.hypot(a.tx - b.tx, a.ty - b.ty)).toBeGreaterThan(48 * 0.3);
+            }
+        }
     });
 
     it('returns null when there is not enough land', () => {
