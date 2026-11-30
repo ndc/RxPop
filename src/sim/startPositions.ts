@@ -1,5 +1,5 @@
 import type { Heightmap } from './heightmap';
-import { isLandTile } from './walker';
+import { landComponents } from './mapgen';
 
 export interface TilePos {
     tx: number;
@@ -10,15 +10,17 @@ export interface TilePos {
 const INSET = 0.2;
 
 /**
- * Two starting tiles at opposite ends of the land: find the two land tiles
- * farthest apart, then step in from each end a little so neither tribe starts
- * on a thin spit of coast. Returns null if there are fewer than two land tiles.
+ * Two starting tiles at opposite ends of the biggest piece of connected land
+ * (so the tribes can always walk to each other, even on an archipelago): find
+ * its two tiles farthest apart, then step in from each end a little so neither
+ * tribe starts on a thin spit of coast. Returns null if that land has fewer
+ * than two tiles.
  */
 export function findStartPositions(map: Heightmap): [TilePos, TilePos] | null {
-    const land: TilePos[] = [];
-    for (let ty = 0; ty < map.size; ty++) {
-        for (let tx = 0; tx < map.size; tx++) if (isLandTile(map, tx, ty)) land.push({ tx, ty });
-    }
+    const [biggest = []] = landComponents(map);
+    const land: TilePos[] = biggest
+        .sort((i, j) => i - j) // row by row, as before, so ties break the same way
+        .map((i) => ({ tx: i % map.size, ty: Math.floor(i / map.size) }));
     if (land.length < 2) return null;
 
     // Farthest pair. Fine for maps this size (a few thousand land tiles at most).
