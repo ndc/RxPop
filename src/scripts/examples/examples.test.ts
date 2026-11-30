@@ -11,6 +11,8 @@ import { startScripts } from '../../script/host';
 import defender from './defender.js?raw';
 import gardener from './gardener.js?raw';
 import raider from './raider.js?raw';
+import commander from './commander.js?raw';
+import { ORDER_COST } from '../../sim/walker';
 import { Building } from '../../sim/building';
 import { RAID_RANGE } from '../../sim/combat';
 
@@ -76,6 +78,32 @@ describe('raider.js', () => {
         for (let t = 0; t < 800 && world.buildings[0]?.tribe !== PLAYER; t++) world.step();
         expect(world.buildings[0]?.tribe).toBe(PLAYER);
         expect(world.god(PLAYER).logs).toContain('[40] walker 1 (10) marches on (25, 25)');
+        expect(errors(world)).toEqual([]);
+    });
+});
+
+describe('commander.js', () => {
+    it('turns your commands into orders, dismissals and policy changes', () => {
+        const map = new Heightmap(16);
+        for (let y = 1; y <= 15; y++) for (let x = 1; x <= 15; x++) map.raise(x, y);
+        for (let y = 2; y < 15; y++) for (let x = 2; x < 15; x++) if ((x + y) % 2 === 0) map.raise(x, y);
+        const world = new World(map, 1, [{ kind: 'script', source: commander }, { kind: 'human' }]);
+        startScripts(world, rx);
+        world.walkers.push(new Walker(1, 3, 3, 2, PLAYER), new Walker(2, 4, 4, 5, PLAYER));
+        const mana = world.mana;
+
+        expect(world.issueCommand(PLAYER, 'click', 12, 12)).toBe(true);
+        world.step();
+        expect(world.walkers.find((w) => w.id === 2)).toMatchObject({ isOrdered: true, seeking: { tx: 12, ty: 12 } });
+        expect(world.mana).toBe(mana - ORDER_COST);
+
+        world.issueCommand(PLAYER, 'rightClick', 0, 0);
+        world.step();
+        expect(world.walkers.some((w) => w.isOrdered)).toBe(false);
+
+        world.issueCommand(PLAYER, 'key', 5, 5);
+        world.step();
+        expect(world.tribes[PLAYER].policy.raidRange).toBe(0);
         expect(errors(world)).toEqual([]);
     });
 });

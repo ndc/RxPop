@@ -31,7 +31,11 @@ export type GameEvent =
     | { kind: 'fight'; x: number; y: number }
     | { kind: 'raid'; tx: number; ty: number; result: RaidResult; attacker: TribeId; defender: TribeId }
     | { kind: 'terraform'; x: number; y: number; action: TerraformAction; tribe: TribeId }
-    | { kind: 'power'; power: PowerKind; tx: number; ty: number; tribe: TribeId };
+    | { kind: 'power'; power: PowerKind; tx: number; ty: number; tribe: TribeId }
+    | { kind: 'command'; name: string; tx: number; ty: number; tribe: TribeId };
+
+/** Longest command name kept (see World.issueCommand). */
+export const MAX_COMMAND_NAME = 32;
 
 export type Outcome =
     | { over: false }
@@ -315,6 +319,20 @@ export class World {
         walker.order(tx, ty);
         state.mana -= ORDER_COST;
         return { ok: true, cost: ORDER_COST };
+    }
+
+    /**
+     * A player's command for their own god's script, about tile (tx, ty):
+     * only that tribe's god hears it, as a `command` event at the next tick.
+     * Being an event, it is part of the game's record, so games still replay.
+     * Returns false (and records nothing) for a tile off the map.
+     */
+    issueCommand(tribe: TribeId, name: string, tx: number, ty: number): boolean {
+        if (!this.tribes[tribe]) throw new RangeError(`no tribe ${tribe}`);
+        const size = this.heightmap.size;
+        if (!Number.isInteger(tx) || !Number.isInteger(ty) || tx < 0 || ty < 0 || tx >= size || ty >= size) return false;
+        this.events.push({ kind: 'command', name: String(name).slice(0, MAX_COMMAND_NAME), tx, ty, tribe });
+        return true;
     }
 
     /**

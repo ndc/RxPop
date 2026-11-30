@@ -245,6 +245,7 @@ export class Game {
             else if (action === 'slower') this.changeSpeed(-1);
             else if (action === 'faster') this.changeSpeed(1);
             else if (action === 'mute') this.toggleMute();
+            else if (action === 'command') this.sendCommand('key', this.cursor);
             const tool = action ? toolForAction(action) : null;
             if (tool) this.selectTool(tool);
         }, { signal });
@@ -345,6 +346,12 @@ export class Game {
         if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_MAX_MOVE_PX) return; // was a drag
         const world = this.world;
 
+        // Shift+click: a command for your script, whatever the tool.
+        if (e.shiftKey && (e.button === 0 || e.button === 2)) {
+            this.sendCommand(e.button === 0 ? 'click' : 'rightClick', { x: e.clientX, y: e.clientY });
+            return;
+        }
+
         const tool = this.powerBar.selected;
         if (tool !== 'shape') {
             if (e.button === 2) {
@@ -379,6 +386,15 @@ export class Game {
             this.hud.flashNotEnoughMana();
             this.sfx.denied();
         }
+    }
+
+    /** Tell your god's script `name` about the tile under `at` (see World.issueCommand). */
+    private sendCommand(name: string, at: { x: number; y: number } | null): void {
+        const tile = at ? this.picker.pickTile(at.x, at.y) : null;
+        if (!tile || !this.world.issueCommand(PLAYER, name, tile.x, tile.y)) return;
+        const heard = this.scripts.state(PLAYER) === 'running';
+        const text = heard ? `Command "${name}" sent to your script` : `Command "${name}": no script is running to hear it`;
+        this.alertFeed.push({ key: `command:${name}`, tone: 'info', text, tx: tile.x, ty: tile.y }, performance.now());
     }
 
     /** The hovered corner, with what raising and lowering it would cost. Refreshed every frame. */
