@@ -10,14 +10,25 @@ export const ERROR_WINDOW_TICKS = 50;
 
 export type ScriptState = 'running' | 'stopped' | 'failed';
 
+/** A compiled script: the body of `function (god, rx) { ... }`. */
+export type ScriptFunction = (god: GodFacade, rx: unknown) => void;
+
+/** Compile a script with the page's own Function constructor. */
+export function compileScript(source: string): ScriptFunction {
+    return new Function('god', 'rx', `"use strict";\n${source}`) as ScriptFunction;
+}
+
 /**
  * Runs one tribe's script. The source is the body of a function called once
  * with `god` (a frozen facade of the tribe's GodApi, see facade.ts) and `rx` (the RxJS library, or whatever
  * library object the caller injects). The script sets up its handlers and
  * returns; from then on the game calls them at the end of each tick.
  *
- * This runs trusted code on the main thread: only run scripts you trust.
- * (A sandboxed Web Worker host can replace this later.)
+ * This runs the script in the current realm with no sandbox around it. The
+ * game never does that: it runs every script in a Web Worker through
+ * SandboxedScriptHost (workerHost.ts), which uses this class inside the
+ * locked-down worker. Use it directly only for trusted code, such as tests
+ * and headless simulations.
  *
  * Errors never break the game. A handler that throws is logged; a script
  * whose handlers keep throwing is stopped, and so is one that fails to start.
@@ -30,6 +41,8 @@ export class ScriptHost {
         readonly god: GodApi,
         readonly source: string,
         private readonly rx: unknown,
+        /** Turns the source into the script's function (a sandbox passes its own, see lockdown.ts). */
+        private readonly compile: (source: string) => ScriptFunction = compileScript,
     ) {}
 
     get state(): ScriptState {
@@ -47,7 +60,7 @@ export class ScriptHost {
         this.god.onError((error, event) => this.handlerFailed(error, String(event)));
         try {
             // The script is the body of `function (god, rx) { ... }`.
-            const run = new Function('god', 'rx', `"use strict";\n${this.source}`) as (god: GodFacade, rx: unknown) => void;
+            const run = this.compile(this.source);
             this.stateValue = 'running';
             run(createGodFacade(this.god), this.rx);
             this.god.log('script started');
