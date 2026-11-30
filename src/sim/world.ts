@@ -176,8 +176,21 @@ export class World {
         return this.claims[ty * size + tx];
     }
 
-    /** Advance the simulation by one tick. */
+    /**
+     * Advance the simulation by one tick: the simulation itself, then the gods
+     * of this world hear about it and may act. A game whose scripts run in
+     * sandboxes calls the two phases itself, so it can wait for the scripts.
+     */
     step(): void {
+        this.dispatchGods(this.stepSimulation());
+    }
+
+    /**
+     * The first phase of `step()`: everything but the gods. Returns the events
+     * the gods should hear this tick (pass them to `dispatchGods`, or to each
+     * sandboxed script in tribe order).
+     */
+    stepSimulation(): readonly GameEvent[] {
         this.tick++;
         // Events added after the gods were last told (by gods acting during their
         // dispatch, or by the player between ticks) are kept so every god hears them.
@@ -205,6 +218,11 @@ export class World {
         const forGods = [...this.godBacklog, ...this.events];
         this.godBacklog.length = 0;
         this.dispatchedUpTo = this.events.length;
+        return forGods;
+    }
+
+    /** The second phase of `step()`: every god of this world hears `forGods`, in tribe order. */
+    dispatchGods(forGods: readonly GameEvent[]): void {
         for (const god of [...this.gods.values()].sort((a, b) => a.tribe - b.tribe)) god.dispatch(forGods);
     }
 
