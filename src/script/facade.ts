@@ -13,11 +13,11 @@ import type { GodApi } from './godApi';
  */
 export type GodFacade = Readonly<Pick<GodApi,
     | 'on' | 'off' | 'once'
-    | 'tribe' | 'mana' | 'tick' | 'mapSize'
+    | 'tribe' | 'mana' | 'tick' | 'mapSize' | 'policy'
     | 'myBuildings' | 'enemyBuildings' | 'myWalkers'
     | 'heightAt' | 'isSwamp' | 'buildingLevelAt'
     | 'levellingCandidates' | 'settlingCandidates'
-    | 'raise' | 'lower' | 'levelTowards' | 'cast' | 'order' | 'dismiss'
+    | 'raise' | 'lower' | 'levelTowards' | 'cast' | 'order' | 'dismiss' | 'setPolicy'
     | 'random' | 'log'
 >>;
 
@@ -31,6 +31,7 @@ export function createGodFacade(api: GodApi): GodFacade {
         get mana() { return api.mana; },
         get tick() { return api.tick; },
         get mapSize() { return api.mapSize; },
+        get policy() { return api.policy; },
 
         myBuildings: () => api.myBuildings(),
         enemyBuildings: () => api.enemyBuildings(),
@@ -47,6 +48,7 @@ export function createGodFacade(api: GodApi): GodFacade {
         cast: (power, tx, ty) => api.cast(power, tx, ty),
         order: (walker, tx, ty) => api.order(walker, tx, ty),
         dismiss: (walker) => api.dismiss(walker),
+        setPolicy: (changes) => api.setPolicy(changes),
 
         random: () => api.random(),
         log: (...parts) => api.log(...parts),

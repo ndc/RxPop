@@ -3,7 +3,7 @@ import type { GameEvent } from '../sim/world';
 import type { WorldSnapshot } from '../sim/snapshot';
 import type { TribeId } from '../sim/tribe';
 import { POWER_COSTS, type PowerKind } from '../sim/powers';
-import { GodApi, type GodOp } from './godApi';
+import { GodApi, type GodOp, policySettings } from './godApi';
 import { type ScriptFunction, ScriptHost, type ScriptState, compileScript } from './host';
 
 /** Log lines kept from one reply; a god keeps only its last 200 anyway. */
@@ -127,6 +127,11 @@ export function replayOps(api: GodApi, ops: unknown): boolean {
             case 'dismiss': {
                 if (!Number.isInteger(o.walker)) break;
                 if (api.dismiss(o.walker as number).ok !== o.ok) inStep = false;
+                break;
+            }
+            case 'policy': {
+                if (typeof o.changes !== 'object' || o.changes === null) break;
+                if (api.setPolicy(policySettings(o.changes)).ok !== o.ok) inStep = false;
                 break;
             }
             case 'random': {

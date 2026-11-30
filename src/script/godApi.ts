@@ -1,5 +1,5 @@
 import type { GameEvent, World } from '../sim/world';
-import type { TribeId } from '../sim/tribe';
+import { POLICY_LIMITS, type TribeId, type TribePolicy } from '../sim/tribe';
 import type { PowerKind } from '../sim/powers';
 import type { RaidResult } from '../sim/combat';
 import { RAID_AFTER_TICKS } from '../sim/combat';
@@ -7,7 +7,7 @@ import { BuildingLevel, buildingLevel } from '../sim/flatness';
 import { GodEmitter } from './emitter';
 import { type Edit, type LevellingEdit, levellingEdits, settlingEdits } from '../sim/ai';
 
-/** Actions (raise, lower, cast, order, dismiss) a god may take per tick. Extra calls are refused. */
+/** Actions (raise, lower, cast, order, dismiss, setPolicy) a god may take per tick. Extra calls are refused. */
 export const ACTIONS_PER_TICK = 3;
 /** A walker is announced as homeless once it has gone this many ticks without a home. */
 export const HOMELESS_NOTICE_TICKS = RAID_AFTER_TICKS;
@@ -56,6 +56,7 @@ export type GodOp =
     | { kind: 'cast'; power: PowerKind; tx: number; ty: number; ok: boolean }
     | { kind: 'order'; walker: number; tx: number; ty: number; ok: boolean }
     | { kind: 'dismiss'; walker: number; ok: boolean }
+    | { kind: 'policy'; changes: Partial<TribePolicy>; ok: boolean }
     | { kind: 'random'; count: number }
     | { kind: 'log'; line: string };
 
@@ -151,6 +152,11 @@ export class GodApi {
         return this.world.heightmap.size;
     }
 
+    /** How your people behave (a copy; see `setPolicy`). */
+    get policy(): TribePolicy {
+        return { ...this.world.tribes[this.tribe].policy };
+    }
+
     myBuildings(): BuildingInfo[] {
         return this.world.buildings.filter((b) => b.tribe === this.tribe).map(buildingInfo);
     }
@@ -208,6 +214,18 @@ export class GodApi {
         const id = walkerId(walker);
         const result = this.act(() => this.world.orderWalker(this.tribe, id, tx, ty));
         this.recordAction(result, { kind: 'order', walker: id, tx, ty, ok: result.ok });
+        return result;
+    }
+
+    /**
+     * Change how your people behave: `{ raidAfter, raidRange, releaseShare }`,
+     * any of them (see TribePolicy). Values are clamped to their limits. Free
+     * of mana, but it is an action.
+     */
+    setPolicy(changes: Partial<TribePolicy>): ActionResult {
+        const plain = policySettings(changes);
+        const result = this.act(() => this.world.setPolicy(this.tribe, plain));
+        this.recordAction(result, { kind: 'policy', changes: plain, ok: result.ok });
         return result;
     }
 
@@ -336,6 +354,21 @@ function buildingInfo(b: World['buildings'][number]): BuildingInfo {
         id: b.id, tribe: b.tribe, tx: b.tx, ty: b.ty,
         level: b.level, population: b.population, capacity: b.capacity,
     };
+}
+
+/** Just the policy settings in `changes` that are numbers, as plain data (safe to send from a sandbox). */
+export function policySettings(changes: unknown): Partial<TribePolicy> {
+    const plain: Partial<TribePolicy> = {};
+    if (typeof changes !== 'object' || changes === null) return plain;
+    for (const key of Object.keys(POLICY_LIMITS) as Array<keyof TribePolicy>) {
+        try {
+            const value = (changes as Record<string, unknown>)[key];
+            if (typeof value === 'number') plain[key] = value;
+        } catch {
+            // a getter that throws: no setting
+        }
+    }
+    return plain;
 }
 
 /** A walker's id from a WalkerInfo or the id itself; NaN (no such walker) for anything else. */

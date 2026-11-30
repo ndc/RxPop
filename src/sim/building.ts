@@ -89,7 +89,12 @@ export class Building {
 
     /** Send half the people (rounded down) out. Returns how many left. */
     releaseHalf(): number {
-        const leaving = Math.floor(this.population / 2);
+        return this.release(0.5);
+    }
+
+    /** Send `share` of the people (rounded down) out. Returns how many left. */
+    release(share: number): number {
+        const leaving = Math.floor(this.population * share);
         this.population -= leaving;
         return leaving;
     }

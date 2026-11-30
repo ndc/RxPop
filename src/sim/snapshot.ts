@@ -1,5 +1,5 @@
 import type { BuildingLevel } from './flatness';
-import type { Controller, TribeId } from './tribe';
+import type { Controller, TribeId, TribePolicy } from './tribe';
 import type { GameEvent } from './world';
 
 /**
@@ -43,6 +43,8 @@ export interface TribeSnapshot {
     controller: Controller;
     mana: number;
     beacon: { tx: number; ty: number } | null;
+    /** Missing in older saves (the default policy). */
+    policy?: TribePolicy;
 }
 
 export interface WorldSnapshot {
