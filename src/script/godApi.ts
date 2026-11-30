@@ -42,6 +42,19 @@ export interface ActionResult {
     reason?: 'mana' | 'target' | 'budget';
 }
 
+/**
+ * What a god did, in call order, recorded while its script ran against a
+ * replica of the world (see runtime.ts). Replaying the same ops on the real
+ * world in the same order gives the same world, because the replica was an
+ * exact copy. `ok` is what the action returned on the replica. Consecutive
+ * `random()` calls are merged into one op with a count.
+ */
+export type GodOp =
+    | { kind: 'raise' | 'lower'; x: number; y: number; ok: boolean }
+    | { kind: 'cast'; power: PowerKind; tx: number; ty: number; ok: boolean }
+    | { kind: 'random'; count: number }
+    | { kind: 'log'; line: string };
+
 /** Everything a god can listen for, and what each handler receives. */
 export interface GodEvents {
     /** After everything else this tick: a good moment to decide and act. */
@@ -72,9 +85,11 @@ export class GodApi {
     private errorHandler: ((error: unknown, event: keyof GodEvents) => void) | null = null;
     /** Lines written with `log`; the script panel shows them. */
     readonly logs: string[] = [];
+    /** When set, every action, random draw and log line is reported here (see GodOp). */
+    recorder: ((op: GodOp) => void) | null = null;
 
     constructor(
-        private readonly world: World,
+        private world: World,
         readonly tribe: TribeId,
     ) {
         // A failing handler never breaks the game: the error goes to the error
@@ -83,6 +98,14 @@ export class GodApi {
             if (this.errorHandler) this.errorHandler(error, event);
             else this.log(`error in ${String(event)} handler: ${describeError(error)}`);
         });
+    }
+
+    /**
+     * Play in another world from now on, keeping handlers and logs. A sandboxed
+     * script's god moves to a fresh replica of the real world every tick.
+     */
+    attach(world: World): void {
+        this.world = world;
     }
 
     /** Where handler errors go (set by the script host). */
@@ -154,15 +177,21 @@ export class GodApi {
     // --- Actions (cost mana, limited per tick) -------------------------------
 
     raise(x: number, y: number): ActionResult {
-        return this.act(() => this.world.terraform(x, y, 'raise', this.tribe));
+        const result = this.act(() => this.world.terraform(x, y, 'raise', this.tribe));
+        this.recordAction(result, { kind: 'raise', x, y, ok: result.ok });
+        return result;
     }
 
     lower(x: number, y: number): ActionResult {
-        return this.act(() => this.world.terraform(x, y, 'lower', this.tribe));
+        const result = this.act(() => this.world.terraform(x, y, 'lower', this.tribe));
+        this.recordAction(result, { kind: 'lower', x, y, ok: result.ok });
+        return result;
     }
 
     cast(power: PowerKind, tx: number, ty: number): ActionResult {
-        return this.act(() => this.world.castPower(this.tribe, power, tx, ty));
+        const result = this.act(() => this.world.castPower(this.tribe, power, tx, ty));
+        this.recordAction(result, { kind: 'cast', power, tx, ty, ok: result.ok });
+        return result;
     }
 
     /** Move corner (x, y) one step towards height `h` (raise or lower as needed). */
@@ -194,12 +223,19 @@ export class GodApi {
      * not Math.random, so games replay exactly.
      */
     random(): number {
+        this.recorder?.({ kind: 'random', count: 1 });
         return this.world.random();
     }
 
     /** Write a line to this god's log (shown in the script panel). */
     log(...parts: unknown[]): void {
-        this.logs.push(`[${this.world.tick}] ${parts.map(String).join(' ')}`);
+        this.appendLog(`[${this.world.tick}] ${parts.map(String).join(' ')}`);
+    }
+
+    /** Add a finished log line (already tagged with its tick). */
+    appendLog(line: string): void {
+        this.recorder?.({ kind: 'log', line });
+        this.logs.push(line);
         if (this.logs.length > 200) this.logs.splice(0, this.logs.length - 200);
     }
 
@@ -210,7 +246,7 @@ export class GodApi {
      * this once per tick, at the end of the tick. The action budget refills first.
      */
     dispatch(events: readonly GameEvent[]): void {
-        this.actionsLeft = ACTIONS_PER_TICK;
+        this.beginTick();
         const snapshot = [...events]; // the god's own actions add events; don't chase them
 
         for (const e of snapshot) {
@@ -238,6 +274,20 @@ export class GodApi {
         }
 
         this.emitter.emit('tick', { tick: this.world.tick });
+    }
+
+    /**
+     * Report an action to the recorder. Actions refused for the budget are
+     * left out: they touched nothing, and a script spinning on a refused
+     * action must not flood the record.
+     */
+    private recordAction(result: ActionResult, op: GodOp): void {
+        if (result.reason !== 'budget') this.recorder?.(op);
+    }
+
+    /** Refill the action budget for a new tick (dispatch does this itself). */
+    beginTick(): void {
+        this.actionsLeft = ACTIONS_PER_TICK;
     }
 
     private act(run: () => ActionResult): ActionResult {
