@@ -6,7 +6,7 @@ import { findStartPositions } from '../sim/startPositions';
 import { type Controller, PLAYER, RIVAL } from '../sim/tribe';
 import { personaScript } from '../scripts';
 import { startScripts } from './host';
-import type { SandboxPort, ToSandbox } from './protocol';
+import { READY, type SandboxPort, type ToSandbox } from './protocol';
 import { createSandbox } from './sandbox';
 import { SandboxedScriptHost } from './workerHost';
 
@@ -28,16 +28,20 @@ function inProcessPort(): SandboxPort & { terminated: boolean } {
         const copy = structuredClone(reply);
         queueMicrotask(() => { if (!port.terminated) port.onmessage?.({ data: copy }); });
     });
+    queueMicrotask(() => port.onmessage?.({ data: READY }));
     return port;
 }
 
-/** A sandbox that never answers, like one stuck in `while (true) {}`. */
-function stuckPort(): SandboxPort & { terminated: boolean } {
-    const port = { terminated: false, onmessage: null, postMessage() {}, terminate() { port.terminated = true; } };
+/** A sandbox that loads but never answers, like one stuck in `while (true) {}`. */
+function stuckPort(loads = true): SandboxPort & { terminated: boolean } {
+    const port: SandboxPort & { terminated: boolean } = {
+        terminated: false, onmessage: null, postMessage() {}, terminate() { port.terminated = true; },
+    };
+    if (loads) queueMicrotask(() => port.onmessage?.({ data: READY }));
     return port;
 }
 
-const FAST = { start: 50, tick: 50 };
+const FAST = { load: 50, start: 50, tick: 50 };
 
 function scriptWorld(source: string): World {
     return new World(new Heightmap(16), 1, [{ kind: 'human' }, { kind: 'script', source }]);
@@ -67,7 +71,7 @@ describe('SandboxedScriptHost', () => {
         startScripts(direct, rx);
         const sandboxed = game();
         const hosts = sandboxed.tribes.map((t) => new SandboxedScriptHost(
-            sandboxed, sandboxed.god(t.id), personaScript('builder'), inProcessPort, { start: 1000, tick: 1000 },
+            sandboxed, sandboxed.god(t.id), personaScript('builder'), inProcessPort, { load: 1000, start: 1000, tick: 1000 },
         ));
         for (const host of hosts) await host.start();
         for (let tick = 0; tick < 600; tick++) {
@@ -89,6 +93,13 @@ describe('SandboxedScriptHost', () => {
         expect(host.busy).toBe(false);
     });
 
+    it('a sandbox that never loads is marked failed', async () => {
+        const world = scriptWorld('');
+        const host = new SandboxedScriptHost(world, world.god(RIVAL), '', () => stuckPort(false), FAST);
+        expect(await host.start()).toBe('failed');
+        expect(host.god.logs.at(-1)).toMatch(/did not load/);
+    });
+
     it('a script that hangs mid-game is stopped too', async () => {
         const world = scriptWorld('');
         let answer = true;
@@ -107,10 +118,13 @@ describe('SandboxedScriptHost', () => {
     it('ignores messages that are not the awaited reply', async () => {
         const world = scriptWorld('');
         world.tribes[RIVAL].mana = 100;
-        const port = stuckPort();
+        const port = stuckPort(false);
         const host = new SandboxedScriptHost(world, world.god(RIVAL), '', () => port, FAST);
         const started = host.start();
         const send = (data: unknown) => (port.onmessage as (e: { data: unknown }) => void)({ data });
+        send({ type: 'reply', id: 1, ops: [{ kind: 'raise', x: 1, y: 1, ok: true }], state: 'running' }); // before ready
+        send(READY);
+        await new Promise((resolve) => setTimeout(resolve)); // the start request goes out
         send('hello');
         send({ type: 'reply', id: 99, ops: [{ kind: 'raise', x: 1, y: 1, ok: true }], state: 'running' });
         send({ type: 'reply', id: 1, ops: [], state: 'hacked' });

@@ -28,6 +28,9 @@ export interface FromSandbox {
     state: ScriptState;
 }
 
+/** Sent once by a sandbox when it has loaded, before any reply. */
+export const READY = 'ready';
+
 /** The game's end of a sandbox: a Worker in the browser, an in-process fake in tests. */
 export interface SandboxPort {
     postMessage(message: ToSandbox): void;

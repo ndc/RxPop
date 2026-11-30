@@ -2,18 +2,25 @@ import type { World, GameEvent } from '../sim/world';
 import type { TribeId } from '../sim/tribe';
 import type { GodApi } from './godApi';
 import type { ScriptState } from './host';
-import { type FromSandbox, type SandboxPort, type ToSandbox, isReply } from './protocol';
+import { type FromSandbox, READY, type SandboxPort, type ToSandbox, isReply } from './protocol';
 import { replayOps } from './runtime';
 
 /** How long a script may take to answer for one tick before it is stopped. */
 export const TICK_TIMEOUT_MS = 500;
-/** How long a script may take to start (its top level, and loading the sandbox). */
-export const START_TIMEOUT_MS = 3000;
+/** How long a script's top level may take to run. */
+export const START_TIMEOUT_MS = 2000;
+/** How long a new sandbox may take to load (its code may still be downloading). */
+export const LOAD_TIMEOUT_MS = 30_000;
 
 export interface SandboxTimeouts {
+    load: number;
     start: number;
     tick: number;
 }
+
+const DEFAULT_TIMEOUTS: SandboxTimeouts = { load: LOAD_TIMEOUT_MS, start: START_TIMEOUT_MS, tick: TICK_TIMEOUT_MS };
+/** The id `pending` waits on while a new sandbox loads. */
+const LOADING = 0;
 
 /** A sandbox in a Web Worker, as the game makes them. */
 export function createWorkerPort(): SandboxPort {
@@ -43,7 +50,7 @@ export class SandboxedScriptHost {
         readonly god: GodApi,
         readonly source: string,
         private readonly createPort: () => SandboxPort = createWorkerPort,
-        private readonly timeouts: SandboxTimeouts = { start: START_TIMEOUT_MS, tick: TICK_TIMEOUT_MS },
+        private readonly timeouts: SandboxTimeouts = DEFAULT_TIMEOUTS,
     ) {}
 
     get state(): ScriptState {
@@ -71,6 +78,8 @@ export class SandboxedScriptHost {
         }
         this.port = port;
         port.onmessage = (event) => this.received(port, event.data);
+        const loaded = await this.wait(LOADING, this.timeouts.load, 'its sandbox did not load');
+        if (!loaded) return this.stateValue;
         const reply = await this.request(
             { type: 'start', id: this.nextId++, tribe: this.tribe, source: this.source, snapshot: this.world.snapshot() },
             this.timeouts.start,
@@ -101,20 +110,29 @@ export class SandboxedScriptHost {
     }
 
     private request(message: ToSandbox, timeoutMs: number): Promise<FromSandbox | null> {
+        const reply = this.wait(message.id, timeoutMs,
+            `it took longer than ${timeoutMs} ms to answer (an endless loop?)`);
+        this.port!.postMessage(message);
+        return reply;
+    }
+
+    /** Wait for the reply with `id` (or, for LOADING, the sandbox's ready message). */
+    private wait(id: number, timeoutMs: number, whyLate: string): Promise<FromSandbox | null> {
         return new Promise((resolve) => {
-            const timer = setTimeout(() => {
-                this.fail(`script stopped: it took longer than ${timeoutMs} ms to answer (an endless loop?)`);
-            }, timeoutMs);
-            this.pending = { id: message.id, done: resolve, timer };
-            this.port!.postMessage(message);
+            const timer = setTimeout(() => this.fail(`script stopped: ${whyLate}`), timeoutMs);
+            this.pending = { id, done: resolve, timer };
         });
     }
 
-    /** A message from the sandbox. Anything but the awaited reply is ignored. */
+    /** A message from the sandbox. Anything but what is awaited is ignored. */
     private received(port: SandboxPort, data: unknown): void {
         const pending = this.pending;
-        if (port !== this.port || !pending || !isReply(data) || data.id !== pending.id) return;
-        this.settle(data);
+        if (port !== this.port || !pending) return;
+        if (pending.id === LOADING) {
+            if (data === READY) this.settle({ type: 'reply', id: LOADING, ops: [], state: 'stopped' });
+            return;
+        }
+        if (isReply(data) && data.id === pending.id) this.settle(data);
     }
 
     private apply(reply: FromSandbox): void {

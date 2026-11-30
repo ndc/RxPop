@@ -6,7 +6,7 @@ import { type Controller, PLAYER, RIVAL } from './sim/tribe';
 import { findStartPositions } from './sim/startPositions';
 import { FixedStepLoop } from './sim/gameLoop';
 import { terraformCost } from './sim/mana';
-import { type ScriptHost, startScripts } from './script/host';
+import { ScriptRunner } from './script/runner';
 import { PERSONA_SCRIPTS } from './scripts';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
 import { createWater } from './render/water';
@@ -73,7 +73,9 @@ export class Game {
     private readonly ui = document.createElement('div');
     /** Aborting removes every DOM listener this game added. */
     private readonly listeners = new AbortController();
-    private readonly scriptHosts: ScriptHost[];
+    /** Every god script of this game, each in its own sandbox; it also runs the ticks. */
+    private readonly scripts: ScriptRunner;
+    private disposed = false;
 
     private readonly terrain: TerrainMesh;
     private readonly walkerView = new WalkerView();
@@ -102,8 +104,6 @@ export class Game {
         private readonly renderer: THREE.WebGLRenderer,
         private readonly canvas: HTMLCanvasElement,
         readonly options: GameOptions,
-        /** The RxJS library, handed to god scripts as `rx` (loaded separately to keep the first download small). */
-        private readonly rx: unknown,
     ) {
         const { mapSize, seed } = options;
         this.ui.className = 'game-ui';
@@ -143,17 +143,19 @@ export class Game {
             if (mine) home = 'tx' in mine ? { tx: mine.tx, ty: mine.ty } : { tx: mine.tileX, ty: mine.tileY };
         }
 
-        // Computer-controlled tribes are played by god scripts (src/scripts), given RxJS as `rx`.
-        this.scriptHosts = startScripts(world, this.rx);
+        // Computer-controlled tribes are played by god scripts (src/scripts), each
+        // in its own sandbox. A tick waits for every script to answer.
+        this.scripts = new ScriptRunner(world);
+        void this.scripts.startControllerScripts();
 
         // Each tick's events become short visual effects and, where they matter to you, alerts.
-        this.simLoop = new FixedStepLoop(() => {
-            world.step();
+        this.simLoop = new FixedStepLoop(() => this.scripts.step().then(() => {
+            if (this.disposed) return;
             this.effects.addEvents(world);
             this.minimap.addEvents(world.events, performance.now());
             this.playSounds(world.events);
             for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
-        });
+        }));
 
         // --- Camera --------------------------------------------------------------
         // Start looking at the player's own people (Home returns here).
@@ -187,7 +189,7 @@ export class Game {
         this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
-        this.scriptPanel = new ScriptPanel(world.god(PLAYER), this.rx, PERSONA_SCRIPTS.builder, leftColumn);
+        this.scriptPanel = new ScriptPanel(world.god(PLAYER), this.scripts.forTribe(PLAYER), PERSONA_SCRIPTS.builder, leftColumn);
         this.gameOver = new GameOverScreen(() => options.onPlayAgain(), this.ui);
         this.minimap = new Minimap(mapSize, (tx, ty) => this.focusOn(tx, ty), this.ui);
         this.saveDialog = new SaveDialog((slot) => this.save(slot), new SaveSlots(), this.ui);
@@ -246,8 +248,9 @@ export class Game {
         this.keyboardCamera.dispose();
         this.controls.removeEventListener('change', this.clampCamera);
         this.controls.dispose();
-        for (const host of this.scriptHosts) host.stop();
+        this.disposed = true;
         this.scriptPanel.stop();
+        this.scripts.stopAll();
         this.ui.remove();
         this.canvas.style.cursor = '';
         this.scene.traverse((object) => {
@@ -262,7 +265,8 @@ export class Game {
     /** Save this game into a slot. Returns false if it couldn't be written. */
     save(slot: number, slots = new SaveSlots()): boolean {
         const { mapSize, seed, rivalPersona } = this.options;
-        return slots.save(slot, { mapSize, seed, rivalPersona }, this.world.snapshot());
+        // Between ticks, even if one is half done (its scripts still answering).
+        return slots.save(slot, { mapSize, seed, rivalPersona }, this.scripts.snapshot());
     }
 
     /** The current result, for the menu or tests. */

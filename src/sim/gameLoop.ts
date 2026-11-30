@@ -15,16 +15,21 @@ export class FixedStepLoop {
     speed = 1;
     /** While paused no ticks run (and `alpha` holds still). */
     paused = false;
+    /** A tick that returned a promise and has not finished yet. */
+    private waiting = false;
 
     /**
-     * @param step              runs one simulation tick
+     * @param step              runs one simulation tick. If it returns a promise
+     *                          (sandboxed scripts still answering), no further
+     *                          tick starts until it settles: the game waits
+     *                          rather than running ahead of its scripts.
      * @param tickSeconds       length of one tick (default 0.1 s = 10 ticks/s)
      * @param maxStepsPerFrame  cap on ticks per frame; extra time is dropped so a
      *                          stalled tab slows the game down instead of freezing
      *                          it with a burst of catch-up ticks
      */
     constructor(
-        private readonly step: () => void,
+        private readonly step: () => unknown,
         readonly tickSeconds = 0.1,
         private readonly maxStepsPerFrame = 5,
     ) {}
@@ -34,12 +39,19 @@ export class FixedStepLoop {
         if (this.paused) return 0;
         this.accumulator += Math.max(0, dtSeconds) * this.speed;
         let ticks = 0;
-        while (this.accumulator >= this.tickSeconds && ticks < this.maxStepsPerFrame) {
-            this.step();
+        while (!this.waiting && this.accumulator >= this.tickSeconds && ticks < this.maxStepsPerFrame) {
+            const result = this.step();
             this.accumulator -= this.tickSeconds;
             ticks++;
+            if (result instanceof Promise) {
+                this.waiting = true;
+                const done = () => { this.waiting = false; };
+                result.then(done, (error: unknown) => { done(); console.error(error); });
+            }
         }
-        if (ticks === this.maxStepsPerFrame) {
+        // Time that couldn't be used (too many ticks due, or waiting on a tick)
+        // is dropped: the game slows down rather than catching up in a burst.
+        if (ticks === this.maxStepsPerFrame || this.waiting) {
             this.accumulator = Math.min(this.accumulator, this.tickSeconds);
         }
         return ticks;

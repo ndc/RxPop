@@ -3,7 +3,7 @@
 // in protocol.ts and replays what the script did on the real world.
 import * as rx from 'rxjs';
 import { createSandbox } from './sandbox';
-import type { ToSandbox } from './protocol';
+import { READY, type ToSandbox } from './protocol';
 
 interface WorkerScope {
     postMessage(message: unknown): void;
@@ -14,3 +14,4 @@ const scope = self as unknown as WorkerScope;
 const post = scope.postMessage.bind(scope);
 const handle = createSandbox(rx, (message) => post(message));
 scope.onmessage = (event) => handle(event.data);
+post(READY);
