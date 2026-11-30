@@ -2,11 +2,13 @@
 // the script named by its persona. Each is plain JavaScript, imported as text.
 import seedling from './seedling.js?raw';
 import builder from './builder.js?raw';
+import warlord from './warlord.js?raw';
 import type { Controller } from '../sim/tribe';
 
 export const PERSONA_SCRIPTS: Record<string, string> = {
     seedling,
     builder,
+    warlord,
 };
 
 /** A built-in rival as the start menu offers it. */
@@ -27,6 +29,7 @@ export const DIFFICULTY_NAMES: Readonly<Record<number, string>> = { 1: 'easy', 2
 export const PERSONAS: readonly Persona[] = [
     { name: 'seedling', label: 'Seedling', difficulty: 1, blurb: 'Tends its land slowly, casts no powers, and rarely raids.' },
     { name: 'builder', label: 'Builder', difficulty: 2, blurb: 'Grows its towns patiently, defends them, and strikes now and then.' },
+    { name: 'warlord', label: 'Warlord', difficulty: 3, blurb: 'Builds like the builder, then sends its strongest walkers to take your towns.' },
 ];
 
 /** The rival the menu picks unless you choose another. */

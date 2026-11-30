@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as rx from 'rxjs';
 import { Heightmap, generateIsland } from '../sim/heightmap';
 import { BuildingLevel } from '../sim/flatness';
+import { Building } from '../sim/building';
 import { Walker } from '../sim/walker';
 import { World } from '../sim/world';
 import { MAX_MANA } from '../sim/mana';
@@ -115,6 +116,33 @@ describe.each(PERSONAS.map((p) => p.name))('the %s persona', (persona) => {
                 levels.set(b.id, b.level);
             }
         }
+    });
+});
+
+describe('the warlord', () => {
+    it('sends a strong walker against an enemy building too far away to raid by itself', () => {
+        // All land, nowhere flat (so the walker can't settle), except an enemy hut's tile.
+        const map = new Heightmap(32);
+        for (let y = 1; y <= 31; y++) for (let x = 1; x <= 31; x++) map.raise(x, y);
+        for (let y = 2; y < 31; y++) for (let x = 2; x < 31; x++) if ((x + y) % 2 === 0) map.raise(x, y);
+        map.raise(26, 25);
+        map.raise(25, 26);
+        const world = new World(map, 1, rivalIs('warlord'));
+        startScripts(world, rx);
+        world.buildings.push(new Building(1, 25, 25, BuildingLevel.Hut, 1, PLAYER));
+        world.walkers.push(new Walker(1, 3, 3, 10, RIVAL));
+        world.tribes[RIVAL].mana = MAX_MANA;
+
+        for (let t = 0; t < 800 && world.buildings[0]?.tribe !== RIVAL; t++) world.step();
+        expect(world.god(RIVAL).logs.some((l) => l.includes('walker 1 (10) marches on (25, 25)'))).toBe(true);
+        expect(world.buildings[0]?.tribe).toBe(RIVAL);
+    });
+
+    it('tells its people to raid sooner and further', () => {
+        const world = rivalHutWorld('warlord');
+        const policy = world.god(RIVAL).policy;
+        expect(policy.raidAfter).toBe(constant('warlord', 'RAID_AFTER'));
+        expect(policy.raidRange).toBe(constant('warlord', 'RAID_RANGE'));
     });
 });
 
