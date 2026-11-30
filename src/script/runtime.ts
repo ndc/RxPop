@@ -4,7 +4,7 @@ import type { WorldSnapshot } from '../sim/snapshot';
 import type { TribeId } from '../sim/tribe';
 import { POWER_COSTS, type PowerKind } from '../sim/powers';
 import { GodApi, type GodOp } from './godApi';
-import { ScriptHost, type ScriptState } from './host';
+import { type ScriptFunction, ScriptHost, type ScriptState, compileScript } from './host';
 
 /** Log lines kept from one reply; a god keeps only its last 200 anyway. */
 export const MAX_LOG_OPS = 200;
@@ -39,6 +39,7 @@ export class ScriptRuntime {
         readonly tribe: TribeId,
         private readonly source: string,
         private readonly rx: unknown,
+        private readonly compile: (source: string) => ScriptFunction = compileScript,
     ) {}
 
     get state(): ScriptState {
@@ -49,7 +50,7 @@ export class ScriptRuntime {
     start(snapshot: WorldSnapshot): ScriptReply {
         this.host?.stop();
         this.api = new GodApi(World.fromSnapshot(snapshot), this.tribe);
-        this.host = new ScriptHost(this.api, this.source, this.rx);
+        this.host = new ScriptHost(this.api, this.source, this.rx, this.compile);
         const host = this.host;
         return this.record(() => host.start());
     }

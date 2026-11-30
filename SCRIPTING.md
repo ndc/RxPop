@@ -89,15 +89,26 @@ when the action was refused.
 - **Count time in ticks, never milliseconds.** Use `tick % 10 === 0` or
   `god.tick - last >= 100`, not `setTimeout`, `Date.now()` or RxJS
   `throttleTime` / `interval`. Scripts run inside the game tick, so tick-based
-  timing makes every game replay exactly.
+  timing makes every game replay exactly. Anything a script does outside its
+  handlers (in a timer, say) never reaches the game.
 - **Use `god.random()`**, not `Math.random()`, for the same reason.
 - **You see what a player sees.** The views above are all there is.
 - **Errors don't break the game.** A handler that throws is logged and the
   script carries on. A script whose handlers throw **5 times within 50 ticks**
   is disabled, and so is one that fails to start. Fix it and press **Run**
   again.
-- **Trusted code only.** Scripts run in the game's page with full access, so
-  only run scripts you trust. (A sandboxed host may come later.)
+- **Scripts run in a sandbox.** Each script has a Web Worker of its own,
+  away from the game's page: no page or DOM, no `localStorage`, no network
+  (`fetch`, `XMLHttpRequest`, `WebSocket` and the rest are gone), no other
+  workers, and no `eval` or `Function` to make code from strings. A script may
+  not contain the word `import` at all, even in a string. `god` and `rx` are
+  all it has. The game replays what your god did on the real world, with the
+  same mana costs and action limit. So you can run a script someone shared
+  with you: the worst it can do is play your tribe badly.
+- **Answer in time.** Each tick waits for every script. A script that takes
+  longer than **500 ms** to handle a tick (for example, stuck in an endless
+  loop) is stopped and marked failed, and the game carries on without it. Its
+  top level gets 2 s.
 - Your script is saved in the browser between visits. **Load example** brings
   back the builder.
 - **Saved games restart scripts.** A save holds the whole world, but not a

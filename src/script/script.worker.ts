@@ -3,15 +3,20 @@
 // in protocol.ts and replays what the script did on the real world.
 import * as rx from 'rxjs';
 import { createSandbox } from './sandbox';
+import { lockDown } from './lockdown';
 import { READY, type ToSandbox } from './protocol';
 
 interface WorkerScope {
     postMessage(message: unknown): void;
-    onmessage: ((event: MessageEvent<ToSandbox>) => void) | null;
+    addEventListener(type: 'message', listener: (event: MessageEvent<ToSandbox>) => void): void;
 }
 
+// Take what the sandbox itself needs, then lock the worker down before any
+// script runs: scripts can't reach the network, storage or this channel.
 const scope = self as unknown as WorkerScope;
 const post = scope.postMessage.bind(scope);
-const handle = createSandbox(rx, (message) => post(message));
-scope.onmessage = (event) => handle(event.data);
+let handle: (message: ToSandbox) => void = () => {};
+scope.addEventListener('message', (event) => handle(event.data));
+const compile = lockDown(self);
+handle = createSandbox(rx, (message) => post(message), compile);
 post(READY);
