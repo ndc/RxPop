@@ -1,5 +1,6 @@
 import { SaveSlots, type SlotSummary, describeSlot } from '../save/slots';
 import type { Controller } from '../sim/tribe';
+import type { Persona } from '../scripts';
 import { SCRIPT_STORAGE_KEY } from './scriptPanel';
 
 /** What the player picked on the start menu. */
@@ -79,6 +80,21 @@ export const MAP_SIZES: ReadonlyArray<{ label: string; size: number }> = [
 
 const MAX_SEED = 999_999;
 
+/** The rival menu's built-in options, in the order given (easiest first), with `selected` picked. */
+export function personaOptions(
+    personas: readonly Persona[],
+    difficultyNames: Readonly<Record<number, string>>,
+    selected: string,
+): string {
+    return personas
+        .map((p) => {
+            const difficulty = difficultyNames[p.difficulty];
+            const label = difficulty ? `${p.label} (${difficulty})` : p.label;
+            return `<option value="${p.name}" title="${p.blurb}"${p.name === selected ? ' selected' : ''}>${label}</option>`;
+        })
+        .join('');
+}
+
 /** A fresh random seed. (UI only: the game itself never uses Math.random.) */
 export function randomSeed(): number {
     return 1 + Math.floor(Math.random() * MAX_SEED);
@@ -100,8 +116,10 @@ export class StartMenu {
     private readonly example: string;
 
     constructor(
-        /** Built-in personas by name, with their scripts (the first is the custom rival's example). */
-        personas: Record<string, string>,
+        /** Built-in rivals, easiest first, and the one picked at the start. */
+        rivals: { personas: readonly Persona[]; difficultyNames: Readonly<Record<number, string>>; selected: string },
+        /** The script a custom rival starts as (and "Load example" brings back). */
+        example: string,
         private readonly onStart: (choice: MenuChoice) => void,
         private readonly onLoad: (slot: number) => void = () => {},
         private readonly slots = new SaveSlots(),
@@ -133,7 +151,7 @@ export class StartMenu {
                 </label>
                 <label>Rival
                     <select data-id="persona">
-                        ${Object.keys(personas).map((p) => `<option value="${p}">${capitalise(p)}</option>`).join('')}
+                        ${personaOptions(rivals.personas, rivals.difficultyNames, rivals.selected)}
                         <option value="${CUSTOM_RIVAL}">Custom script…</option>
                     </select>
                 </label>
@@ -157,7 +175,6 @@ export class StartMenu {
         this.persona = find<HTMLSelectElement>('persona');
         this.rivalScript = find<HTMLTextAreaElement>('rival-script');
         this.player = find<HTMLSelectElement>('player');
-        const example = Object.values(personas)[0] ?? '';
         this.example = example;
         this.rivalScript.value = loadRivalScript() ?? example;
         this.rivalScript.addEventListener('input', () => saveRivalScript(this.rivalScript.value));
@@ -221,8 +238,4 @@ export class StartMenu {
             ...(this.player.value === 'script' ? { playerScript: loadPanelScript() ?? this.example } : {}),
         };
     }
-}
-
-function capitalise(text: string): string {
-    return text.charAt(0).toUpperCase() + text.slice(1);
 }
