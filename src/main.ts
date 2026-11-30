@@ -1,6 +1,7 @@
 // The page opens on the menu straight away. The game itself (Three.js and the
-// simulation) and RxJS for god scripts are separate downloads that start in the
-// background now, so they are usually ready by the time you press Start.
+// simulation) is a separate download that starts in the background now, so it
+// is usually ready by the time you press Start. (God scripts, and RxJS for
+// them, load in their own sandboxes when a game starts.)
 import type { Game, GameOptions } from './game';
 import type * as THREE from 'three';
 import { PERSONA_SCRIPTS } from './scripts';
@@ -8,7 +9,7 @@ import { SaveSlots } from './save/slots';
 import { StartMenu } from './ui/menu';
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
-const engine = Promise.all([import('./game'), import('rxjs')]);
+const engine = import('./game');
 
 const slots = new SaveSlots();
 let game: Game | null = null;
@@ -35,13 +36,13 @@ async function startGame(options: GameOptions): Promise<void> {
         menu.setStatus('The game could not be loaded. Check your connection and reload the page.');
         return;
     }
-    const [{ Game, createRenderer }, rx] = loaded;
+    const { Game, createRenderer } = loaded;
     menu.setStatus('');
     menu.hide();
     game?.dispose();
     // One renderer (one WebGL context) for the whole page; each game draws with it.
     renderer ??= createRenderer(canvas);
-    game = new Game(renderer, canvas, options, rx);
+    game = new Game(renderer, canvas, options);
     game.start();
 }
 

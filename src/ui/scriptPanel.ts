@@ -1,5 +1,6 @@
-import { ScriptHost, type ScriptState } from '../script/host';
+import type { ScriptState } from '../script/host';
 import type { GodApi } from '../script/godApi';
+import type { TribeScript } from '../script/runner';
 
 /** localStorage key holding the player's last script. */
 export const SCRIPT_STORAGE_KEY = 'godScript';
@@ -10,6 +11,7 @@ const LOG_REFRESH_MS = 250;
  * A collapsible panel for scripting your own god: a code editor, Run/Stop,
  * the script's state and its log. The script runs alongside your clicks;
  * both spend the same mana. The source is kept in localStorage between visits.
+ * The script runs in a sandbox (see ScriptRunner), never in this page.
  */
 export class ScriptPanel {
     private readonly root: HTMLElement;
@@ -18,14 +20,15 @@ export class ScriptPanel {
     private readonly stopButton: HTMLButtonElement;
     private readonly stateLabel: HTMLElement;
     private readonly logView: HTMLElement;
-    private host: ScriptHost | null = null;
+    /** Bumped on every Run and Stop, so a slow start can't overwrite a later state. */
+    private generation = 0;
     private shownLogLines = -1;
     private shownLastLine = '';
     private lastRefresh = -Infinity;
 
     constructor(
         private readonly god: GodApi,
-        private readonly rx: unknown,
+        private readonly script: TribeScript,
         exampleSource: string,
         parent: HTMLElement = document.body,
     ) {
@@ -78,13 +81,16 @@ export class ScriptPanel {
 
     /** Start the editor's script (restarting it if one is running). */
     run(): void {
-        this.host?.stop();
-        this.host = new ScriptHost(this.god, this.editor.value, this.rx);
-        this.showState(this.host.start());
+        const generation = ++this.generation;
+        this.showState('starting');
+        void this.script.start(this.editor.value).then((state) => {
+            if (generation === this.generation) this.showState(state);
+        });
     }
 
     stop(): void {
-        this.host?.stop();
+        this.generation++;
+        this.script.stop();
         this.showState('stopped');
     }
 
@@ -92,7 +98,7 @@ export class ScriptPanel {
     update(now: number): void {
         if (this.root.classList.contains('collapsed') || now - this.lastRefresh < LOG_REFRESH_MS) return;
         this.lastRefresh = now;
-        if (this.host) this.showState(this.host.state); // a script may fail while running
+        if (this.stateLabel.dataset.state !== 'starting') this.showState(this.script.state); // a script may fail while running
         const logs = this.god.logs;
         const last = logs[logs.length - 1] ?? '';
         if (logs.length === this.shownLogLines && last === this.shownLastLine) return;
@@ -102,7 +108,7 @@ export class ScriptPanel {
         this.logView.scrollTop = this.logView.scrollHeight;
     }
 
-    private showState(state: ScriptState): void {
+    private showState(state: ScriptState | 'starting'): void {
         this.stateLabel.textContent = state;
         this.stateLabel.dataset.state = state;
         this.stopButton.disabled = state !== 'running';

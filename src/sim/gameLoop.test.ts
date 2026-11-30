@@ -45,6 +45,22 @@ describe('FixedStepLoop', () => {
         loop.advance(0.1);
         expect(ticks()).toBe(1);
     });
+
+    it('waits for a tick that returns a promise before starting the next', async () => {
+        let ticks = 0;
+        let finish = () => {};
+        const loop = new FixedStepLoop(() => {
+            ticks++;
+            return new Promise<void>((resolve) => { finish = resolve; });
+        });
+        expect(loop.advance(0.35)).toBe(1); // three are due, but the first is still running
+        expect(loop.advance(1)).toBe(0);
+        expect(loop.alpha).toBeLessThanOrEqual(1); // the waiting time was dropped, not banked
+        finish();
+        await Promise.resolve();
+        expect(loop.advance(0.1)).toBe(1);
+        expect(ticks).toBe(2);
+    });
 });
 
 describe('World', () => {
