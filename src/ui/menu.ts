@@ -1,5 +1,6 @@
 import { SaveSlots, type SlotSummary, describeSlot } from '../save/slots';
 import type { Controller } from '../sim/tribe';
+import { SCRIPT_STORAGE_KEY } from './scriptPanel';
 
 /** What the player picked on the start menu. */
 export interface MenuChoice {
@@ -9,6 +10,13 @@ export interface MenuChoice {
     rivalPersona: string;
     /** The rival's script, when the player wrote one (rivalPersona is then CUSTOM_RIVAL). */
     rivalScript?: string;
+    /** Your own script, when it plays your tribe from the first tick (script vs script). */
+    playerScript?: string;
+}
+
+/** Who plays your tribe: you, or your script from the first tick. Your clicks work either way. */
+export function playerController(choice: Pick<MenuChoice, 'playerScript'>): Controller {
+    return choice.playerScript !== undefined ? { kind: 'script', source: choice.playerScript } : { kind: 'human' };
 }
 
 /** The rival option that plays the player's own script instead of a persona. */
@@ -37,13 +45,22 @@ function defaultStorage(): ScriptStorage | null {
     }
 }
 
-/** The last custom rival script, or null if none was kept (or storage is blocked). */
-export function loadRivalScript(storage = defaultStorage()): string | null {
+function loadScript(key: string, storage: ScriptStorage | null): string | null {
     try {
-        return storage?.getItem(RIVAL_SCRIPT_STORAGE_KEY) ?? null;
+        return storage?.getItem(key) ?? null;
     } catch {
         return null;
     }
+}
+
+/** The last custom rival script, or null if none was kept (or storage is blocked). */
+export function loadRivalScript(storage = defaultStorage()): string | null {
+    return loadScript(RIVAL_SCRIPT_STORAGE_KEY, storage);
+}
+
+/** The script in your own script panel, or null if none was kept. */
+export function loadPanelScript(storage = defaultStorage()): string | null {
+    return loadScript(SCRIPT_STORAGE_KEY, storage);
 }
 
 export function saveRivalScript(source: string, storage = defaultStorage()): void {
@@ -79,6 +96,8 @@ export class StartMenu {
     private readonly seed: HTMLInputElement;
     private readonly persona: HTMLSelectElement;
     private readonly rivalScript: HTMLTextAreaElement;
+    private readonly player: HTMLSelectElement;
+    private readonly example: string;
 
     constructor(
         /** Built-in personas by name, with their scripts (the first is the custom rival's example). */
@@ -106,6 +125,12 @@ export class StartMenu {
                         <button type="button" data-id="reroll" title="New random seed">🎲</button>
                     </span>
                 </label>
+                <label>You
+                    <select data-id="player">
+                        <option value="human">Play with mouse and keyboard</option>
+                        <option value="script">Your script plays from the start</option>
+                    </select>
+                </label>
                 <label>Rival
                     <select data-id="persona">
                         ${Object.keys(personas).map((p) => `<option value="${p}">${capitalise(p)}</option>`).join('')}
@@ -131,7 +156,9 @@ export class StartMenu {
         this.seed = find<HTMLInputElement>('seed');
         this.persona = find<HTMLSelectElement>('persona');
         this.rivalScript = find<HTMLTextAreaElement>('rival-script');
+        this.player = find<HTMLSelectElement>('player');
         const example = Object.values(personas)[0] ?? '';
+        this.example = example;
         this.rivalScript.value = loadRivalScript() ?? example;
         this.rivalScript.addEventListener('input', () => saveRivalScript(this.rivalScript.value));
         find('rival-example').addEventListener('click', () => {
@@ -190,6 +217,8 @@ export class StartMenu {
             seed: Number.isFinite(seed) && seed >= 1 ? Math.min(seed, MAX_SEED) : randomSeed(),
             rivalPersona: this.persona.value,
             ...(custom ? { rivalScript: this.rivalScript.value } : {}),
+            // Your script is the one in your script panel (kept in the browser), or the example.
+            ...(this.player.value === 'script' ? { playerScript: loadPanelScript() ?? this.example } : {}),
         };
     }
 }
