@@ -1,5 +1,6 @@
 import type { Walker } from './walker';
 import type { Building } from './building';
+import type { TribeId, TribePolicy } from './tribe';
 
 export type RaidResult = 'captured' | 'repelled' | 'razed';
 
@@ -30,18 +31,26 @@ export const RAID_AFTER_TICKS = 50;
 export const RAID_RANGE = 12;
 /** How often (in ticks) raiders re-pick their target. */
 export const RAID_RETARGET_TICKS = 10;
+const DEFAULT_RAIDING = { raidAfter: RAID_AFTER_TICKS, raidRange: RAID_RANGE };
 
 /**
  * Point every walker that has been homeless for RAID_AFTER_TICKS at the
  * nearest enemy building within RAID_RANGE (measured in tiles, diagonals
  * counting as one). Walkers with no enemy in range, or not yet raiding,
- * stop seeking and wander. Walkers under their god's order are left alone. Ties go to the first building in the list.
+ * stop seeking and wander. Ties go to the first building in the list.
+ * Walkers under their god's order are left alone. `policyOf` gives each
+ * tribe's own raidAfter and raidRange (see TribePolicy).
  */
-export function chooseRaidTargets(walkers: Walker[], buildings: Building[]): void {
+export function chooseRaidTargets(
+    walkers: Walker[],
+    buildings: Building[],
+    policyOf: (tribe: TribeId) => Pick<TribePolicy, 'raidAfter' | 'raidRange'> = () => DEFAULT_RAIDING,
+): void {
     for (const w of walkers) {
-        if (w.homelessTicks < RAID_AFTER_TICKS || w.isOrdered) continue;
+        const policy = policyOf(w.tribe);
+        if (w.homelessTicks < policy.raidAfter || w.isOrdered) continue;
         let target: Building | null = null;
-        let best = RAID_RANGE + 1;
+        let best = policy.raidRange + 1;
         for (const b of buildings) {
             if (b.tribe === w.tribe) continue;
             const d = Math.max(Math.abs(b.tx - w.tileX), Math.abs(b.ty - w.tileY));

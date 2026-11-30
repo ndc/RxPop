@@ -7,7 +7,7 @@ import {
     MANA_PER_PERSON_PER_TICK, MAX_MANA,
     type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
 } from './mana';
-import { type Controller, PLAYER, type TribeId, TribeState } from './tribe';
+import { type Controller, PLAYER, type TribeId, TribeState, applyPolicy } from './tribe';
 import { type CastResult, POWER_COSTS, type PowerKind, SWAMP_RADIUS, earthquake, pullToBeacons } from './powers';
 import { GodApi } from '../script/godApi';
 import {
@@ -89,7 +89,9 @@ export class World {
             random: this.rng.state,
             nextWalkerId: this.nextWalkerId,
             nextBuildingId: this.nextBuildingId,
-            tribes: this.tribes.map((t) => ({ controller: copy(t.controller), mana: t.mana, beacon: t.beacon ? { ...t.beacon } : null })),
+            tribes: this.tribes.map((t) => ({
+                controller: copy(t.controller), mana: t.mana, beacon: t.beacon ? { ...t.beacon } : null, policy: { ...t.policy },
+            })),
             walkers: this.walkers.map((w) => w.toSnapshot()),
             buildings: this.buildings.map((b) => b.toSnapshot()),
             swamps: [...this.swamps].map(([i, corners]) => [i, [...corners]]),
@@ -109,6 +111,7 @@ export class World {
         s.tribes.forEach((t, i) => {
             world.tribes[i].mana = t.mana;
             world.tribes[i].beacon = t.beacon ? { ...t.beacon } : null;
+            if (t.policy) world.tribes[i].policy = applyPolicy(world.tribes[i].policy, t.policy).policy;
         });
         for (const w of s.walkers) world.walkers.push(Walker.fromSnapshot(w));
         for (const b of s.buildings) {
@@ -198,7 +201,7 @@ export class World {
         this.events.length = 0;
         this.dispatchedUpTo = 0;
         if (this.tick % RAID_RETARGET_TICKS === 0) {
-            chooseRaidTargets(this.walkers, this.buildings);
+            chooseRaidTargets(this.walkers, this.buildings, (tribe) => this.tribes[tribe].policy);
             pullToBeacons(this.walkers, this.tribes);
         }
         for (const walker of this.walkers) walker.step(this.heightmap, this.random);
@@ -314,6 +317,20 @@ export class World {
         return { ok: true, cost: ORDER_COST };
     }
 
+    /**
+     * Change how `tribe`'s people behave (see TribePolicy). Settings are
+     * clamped to POLICY_LIMITS; unknown ones are ignored. Free of charge.
+     * Refused if `changes` holds no setting at all.
+     */
+    setPolicy(tribe: TribeId, changes: unknown): CastResult {
+        const state = this.tribes[tribe];
+        if (!state) throw new RangeError(`no tribe ${tribe}`);
+        const { policy, changed } = applyPolicy(state.policy, changes);
+        if (!changed) return { ok: false, cost: 0, reason: 'target' };
+        state.policy = policy;
+        return { ok: true, cost: 0 };
+    }
+
     /** Free one of `tribe`'s walkers from its order, back to wandering. Free of charge. */
     dismissWalker(tribe: TribeId, walkerId: number): CastResult {
         if (!this.tribes[tribe]) throw new RangeError(`no tribe ${tribe}`);
@@ -377,7 +394,7 @@ export class World {
         for (const building of this.buildings) {
             if (!this.adaptToLand(building)) continue; // destroyed
             building.grow();
-            if (building.isFull) this.releaseWalker(building, building.releaseHalf());
+            if (building.isFull) this.releaseWalker(building, building.release(this.tribes[building.tribe].policy.releaseShare));
             this.buildings[kept++] = building;
         }
         this.buildings.length = kept;
