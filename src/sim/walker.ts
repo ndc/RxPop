@@ -33,7 +33,7 @@ export function isLandTile(map: Heightmap, tx: number, ty: number): boolean {
  * A diagonal step also needs both side tiles to be land, so a walker never
  * cuts across the corner of a patch of water.
  */
-function canStep(map: Heightmap, tx: number, ty: number, dx: number, dy: number): boolean {
+export function canStep(map: Heightmap, tx: number, ty: number, dx: number, dy: number): boolean {
     if (!isLandTile(map, tx + dx, ty + dy)) return false;
     if (dx !== 0 && dy !== 0) {
         return isLandTile(map, tx + dx, ty) && isLandTile(map, tx, ty + dy);
