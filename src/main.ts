@@ -17,7 +17,7 @@ let renderer: THREE.WebGLRenderer | null = null;
 
 // The start menu starts a new island or continues a save; "Play again" comes back to it.
 const menu = new StartMenu(
-    Object.keys(PERSONA_SCRIPTS),
+    PERSONA_SCRIPTS,
     (choice) => void startGame({ ...choice, onPlayAgain: backToMenu }),
     (slot) => {
         const file = slots.load(slot);

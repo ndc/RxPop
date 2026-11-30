@@ -19,6 +19,7 @@ import { GameOverScreen } from './ui/gameOver';
 import { PowerBar, type Tool, toolForAction } from './ui/powerBar';
 import { AlertFeed, alertsFor } from './ui/alerts';
 import { ScriptPanel } from './ui/scriptPanel';
+import { rivalController } from './ui/menu';
 import { Minimap } from './ui/minimap';
 import { Sfx } from './audio/sfx';
 import type { WorldSnapshot } from './sim/snapshot';
@@ -34,8 +35,10 @@ export interface GameOptions {
     mapSize: number;
     /** Seed for the island and every random choice in the game. */
     seed: number;
-    /** Persona of the computer rival (a script in src/scripts). */
+    /** Persona of the computer rival (a script in src/scripts), or CUSTOM_RIVAL. */
     rivalPersona: string;
+    /** The rival's own script, when the player wrote one (see StartMenu). */
+    rivalScript?: string;
     /** Called when the player asks to play again from the result card. */
     onPlayAgain: () => void;
     /** Carry on a saved game instead of starting a new island (scripts restart). */
@@ -119,7 +122,7 @@ export class Game {
 
         // --- World -------------------------------------------------------------
         // A new island from the seed, or a saved game carried on exactly where it was.
-        const tribes: Controller[] = [{ kind: 'human' }, { kind: 'ai', persona: options.rivalPersona }];
+        const tribes: Controller[] = [{ kind: 'human' }, rivalController(options)];
         this.world = options.snapshot ? World.fromSnapshot(options.snapshot) : new World(generateIsland(mapSize, seed), seed, tribes);
         const world = this.world;
         this.terrain = new TerrainMesh(world.heightmap);
