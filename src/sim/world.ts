@@ -1,6 +1,6 @@
 import { Heightmap, SeededRandom } from './heightmap';
 import type { WorldSnapshot } from './snapshot';
-import { Walker, isLandTile } from './walker';
+import { ORDER_COST, Walker, isLandTile } from './walker';
 import { Building, claimRadius } from './building';
 import { BuildingLevel, buildingLevel } from './flatness';
 import {
@@ -297,6 +297,31 @@ export class World {
     }
 
     /**
+     * Order one of `tribe`'s walkers to head for tile (tx, ty), paying
+     * ORDER_COST (see Walker.order). Refused, with nothing charged, if the
+     * walker isn't the tribe's, the tile isn't land, or the tribe can't afford it.
+     */
+    orderWalker(tribe: TribeId, walkerId: number, tx: number, ty: number): CastResult {
+        const state = this.tribes[tribe];
+        if (!state) throw new RangeError(`no tribe ${tribe}`);
+        const walker = this.walkers.find((w) => w.id === walkerId && w.tribe === tribe);
+        if (!walker || !isLandTile(this.heightmap, tx, ty)) return { ok: false, cost: 0, reason: 'target' };
+        if (ORDER_COST > state.mana) return { ok: false, cost: 0, reason: 'mana' };
+        walker.order(tx, ty);
+        state.mana -= ORDER_COST;
+        return { ok: true, cost: ORDER_COST };
+    }
+
+    /** Free one of `tribe`'s walkers from its order, back to wandering. Free of charge. */
+    dismissWalker(tribe: TribeId, walkerId: number): CastResult {
+        if (!this.tribes[tribe]) throw new RangeError(`no tribe ${tribe}`);
+        const walker = this.walkers.find((w) => w.id === walkerId && w.tribe === tribe);
+        if (!walker || !walker.isOrdered) return { ok: false, cost: 0, reason: 'target' };
+        walker.stopSeeking();
+        return { ok: true, cost: 0 };
+    }
+
+    /**
      * Whether the game is still on. A tribe is out once it has no people left
      * (no walkers, no buildings); the game is over when at most one tribe
      * remains. `winner` is null if the last tribes died together. A world with
@@ -498,12 +523,17 @@ export class World {
     /**
      * A walker standing at the centre of a tile where a building fits settles
      * there: it is removed and a building holding its people takes its place.
+     * A walker under its god's order walks on until it arrives.
      */
     private settleWalkers(): void {
         let kept = 0;
         for (const walker of this.walkers) {
             if (walker.settleDelay > 0) {
                 walker.settleDelay--;
+                this.walkers[kept++] = walker;
+                continue;
+            }
+            if (walker.isOrdered) { // under orders: settles only once it arrives
                 this.walkers[kept++] = walker;
                 continue;
             }

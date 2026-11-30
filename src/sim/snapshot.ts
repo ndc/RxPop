@@ -25,6 +25,8 @@ export interface WalkerSnapshot {
     settleDelay: number;
     homelessTicks: number;
     goal: { tx: number; ty: number } | null;
+    /** Whether `goal` is its god's order. Missing in older saves (not ordered). */
+    ordered?: boolean;
 }
 
 export interface BuildingSnapshot {

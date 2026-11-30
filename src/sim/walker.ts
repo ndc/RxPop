@@ -2,6 +2,9 @@ import type { Heightmap } from './heightmap';
 import { PLAYER, type TribeId } from './tribe';
 import type { WalkerSnapshot } from './snapshot';
 
+/** Mana a god pays to order one walker to a tile (see World.orderWalker). */
+export const ORDER_COST = 5;
+
 /** Tiles per tick. At 10 ticks/s that is one tile per second. */
 export const WALK_SPEED = 0.1;
 /** Chance, on reaching a tile, of keeping the same heading if that's possible. */
@@ -62,6 +65,8 @@ export class Walker {
     homelessTicks = 0;
     /** Tile it is heading for (see `seek`), or null while it wanders. */
     private goal: { tx: number; ty: number } | null = null;
+    /** Whether `goal` is its god's order (see `order`), which raids and beacons leave alone. */
+    private ordered = false;
 
     constructor(
         readonly id: number,
@@ -86,6 +91,7 @@ export class Walker {
             headingX: this.headingX, headingY: this.headingY, waitTicks: this.waitTicks,
             settleDelay: this.settleDelay, homelessTicks: this.homelessTicks,
             goal: this.goal ? { ...this.goal } : null,
+            ordered: this.ordered,
         };
     }
 
@@ -102,6 +108,7 @@ export class Walker {
         w.settleDelay = s.settleDelay;
         w.homelessTicks = s.homelessTicks;
         w.goal = s.goal ? { ...s.goal } : null;
+        w.ordered = w.goal !== null && s.ordered === true;
         return w;
     }
 
@@ -148,10 +155,28 @@ export class Walker {
     /** Head for tile (tx, ty) instead of wandering, until it is reached or `stopSeeking` is called. */
     seek(tx: number, ty: number): void {
         this.goal = { tx, ty };
+        this.ordered = false;
+    }
+
+    /**
+     * Its god's order: head for tile (tx, ty) and don't settle on the way.
+     * Raids and beacons leave an ordered walker alone. The order ends when the
+     * walker arrives (where it may settle), when no route is left, or with
+     * `stopSeeking`.
+     */
+    order(tx: number, ty: number): void {
+        this.goal = { tx, ty };
+        this.ordered = true;
+    }
+
+    /** Whether the walker is carrying out its god's order. */
+    get isOrdered(): boolean {
+        return this.ordered;
     }
 
     stopSeeking(): void {
         this.goal = null;
+        this.ordered = false;
     }
 
     /** The tile this walker is heading for, or null while it wanders. */
@@ -163,7 +188,7 @@ export class Walker {
         const tx = this.targetTx;
         const ty = this.targetTy;
 
-        if (this.goal && tx === this.goal.tx && ty === this.goal.ty) this.goal = null; // arrived
+        if (this.goal && tx === this.goal.tx && ty === this.goal.ty) this.stopSeeking(); // arrived
         if (this.goal && this.stepTowardsGoal(map, random, this.goal)) return;
 
         if (random() < PAUSE_CHANCE) {
@@ -202,7 +227,7 @@ export class Walker {
     private stepTowardsGoal(map: Heightmap, random: () => number, goal: { tx: number; ty: number }): boolean {
         const step = firstStepTowards(map, this.targetTx, this.targetTy, goal.tx, goal.ty, random);
         if (!step) {
-            this.goal = null;
+            this.stopSeeking();
             return false;
         }
         const [dx, dy] = step;
