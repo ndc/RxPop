@@ -10,6 +10,9 @@ import { PLAYER, RIVAL } from '../../sim/tribe';
 import { startScripts } from '../../script/host';
 import defender from './defender.js?raw';
 import gardener from './gardener.js?raw';
+import raider from './raider.js?raw';
+import { Building } from '../../sim/building';
+import { RAID_RANGE } from '../../sim/combat';
 
 /** The player has a hut on the lone flat tile (7,7) and runs `source`. */
 function playerHutWorld(source: string): World {
@@ -51,6 +54,28 @@ describe('gardener.js', () => {
         }
         const hut = world.buildings.find((b) => b.tx === 7 && b.ty === 7);
         expect(hut!.level).toBeGreaterThan(BuildingLevel.Hut);
+        expect(errors(world)).toEqual([]);
+    });
+});
+
+describe('raider.js', () => {
+    it('sends a strong walker to capture an enemy building too far away to raid by itself', () => {
+        // All land, nowhere flat (so the walker can't settle), except a rival hut's tile.
+        const map = new Heightmap(32);
+        for (let y = 1; y <= 31; y++) for (let x = 1; x <= 31; x++) map.raise(x, y);
+        for (let y = 2; y < 31; y++) for (let x = 2; x < 31; x++) if ((x + y) % 2 === 0) map.raise(x, y);
+        map.raise(26, 25);
+        map.raise(25, 26);
+        const world = new World(map, 1, [{ kind: 'script', source: raider }, { kind: 'human' }]);
+        const [host] = startScripts(world, rx);
+        expect(host.state).toBe('running');
+        world.buildings.push(new Building(1, 25, 25, BuildingLevel.Hut, 1, RIVAL));
+        world.walkers.push(new Walker(1, 3, 3, 10, PLAYER));
+        expect(22).toBeGreaterThan(RAID_RANGE); // it would never go by itself
+
+        for (let t = 0; t < 800 && world.buildings[0]?.tribe !== PLAYER; t++) world.step();
+        expect(world.buildings[0]?.tribe).toBe(PLAYER);
+        expect(world.god(PLAYER).logs).toContain('[40] walker 1 (10) marches on (25, 25)');
         expect(errors(world)).toEqual([]);
     });
 });

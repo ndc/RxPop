@@ -17,7 +17,7 @@ export type GodFacade = Readonly<Pick<GodApi,
     | 'myBuildings' | 'enemyBuildings' | 'myWalkers'
     | 'heightAt' | 'isSwamp' | 'buildingLevelAt'
     | 'levellingCandidates' | 'settlingCandidates'
-    | 'raise' | 'lower' | 'levelTowards' | 'cast'
+    | 'raise' | 'lower' | 'levelTowards' | 'cast' | 'order' | 'dismiss'
     | 'random' | 'log'
 >>;
 
@@ -45,6 +45,8 @@ export function createGodFacade(api: GodApi): GodFacade {
         lower: (x, y) => api.lower(x, y),
         levelTowards: (x, y, h) => api.levelTowards(x, y, h),
         cast: (power, tx, ty) => api.cast(power, tx, ty),
+        order: (walker, tx, ty) => api.order(walker, tx, ty),
+        dismiss: (walker) => api.dismiss(walker),
 
         random: () => api.random(),
         log: (...parts) => api.log(...parts),

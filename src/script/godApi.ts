@@ -7,7 +7,7 @@ import { BuildingLevel, buildingLevel } from '../sim/flatness';
 import { GodEmitter } from './emitter';
 import { type Edit, type LevellingEdit, levellingEdits, settlingEdits } from '../sim/ai';
 
-/** Actions (raise, lower, cast) a god may take per tick. Extra calls are refused. */
+/** Actions (raise, lower, cast, order, dismiss) a god may take per tick. Extra calls are refused. */
 export const ACTIONS_PER_TICK = 3;
 /** A walker is announced as homeless once it has gone this many ticks without a home. */
 export const HOMELESS_NOTICE_TICKS = RAID_AFTER_TICKS;
@@ -33,6 +33,8 @@ export interface WalkerInfo {
     strength: number;
     homelessTicks: number;
     seeking: { tx: number; ty: number } | null;
+    /** Whether it is carrying out your order (see GodApi.order). */
+    ordered: boolean;
 }
 
 export interface ActionResult {
@@ -52,6 +54,8 @@ export interface ActionResult {
 export type GodOp =
     | { kind: 'raise' | 'lower'; x: number; y: number; ok: boolean }
     | { kind: 'cast'; power: PowerKind; tx: number; ty: number; ok: boolean }
+    | { kind: 'order'; walker: number; tx: number; ty: number; ok: boolean }
+    | { kind: 'dismiss'; walker: number; ok: boolean }
     | { kind: 'random'; count: number }
     | { kind: 'log'; line: string };
 
@@ -194,6 +198,27 @@ export class GodApi {
         return result;
     }
 
+    /**
+     * Send one of your walkers to tile (tx, ty), for ORDER_COST mana. It walks
+     * there without settling on the way, ignoring raids and your beacon, then
+     * carries on as usual (it may settle there, or raid if the tile is an
+     * enemy's). `walker` is a WalkerInfo from `myWalkers()`, or its id.
+     */
+    order(walker: WalkerInfo | number, tx: number, ty: number): ActionResult {
+        const id = walkerId(walker);
+        const result = this.act(() => this.world.orderWalker(this.tribe, id, tx, ty));
+        this.recordAction(result, { kind: 'order', walker: id, tx, ty, ok: result.ok });
+        return result;
+    }
+
+    /** Free one of your walkers from its order. Free of mana, but it is an action. */
+    dismiss(walker: WalkerInfo | number): ActionResult {
+        const id = walkerId(walker);
+        const result = this.act(() => this.world.dismissWalker(this.tribe, id));
+        this.recordAction(result, { kind: 'dismiss', walker: id, ok: result.ok });
+        return result;
+    }
+
     /** Move corner (x, y) one step towards height `h` (raise or lower as needed). */
     levelTowards(x: number, y: number, h: number): ActionResult {
         const current = this.heightAt(x, y);
@@ -313,11 +338,18 @@ function buildingInfo(b: World['buildings'][number]): BuildingInfo {
     };
 }
 
+/** A walker's id from a WalkerInfo or the id itself; NaN (no such walker) for anything else. */
+function walkerId(walker: WalkerInfo | number): number {
+    const id = typeof walker === 'number' ? walker : (walker as Partial<WalkerInfo> | null)?.id;
+    return typeof id === 'number' ? id : NaN;
+}
+
 function walkerInfo(w: World['walkers'][number]): WalkerInfo {
     const seeking = w.seeking;
     return {
         id: w.id, tribe: w.tribe, x: w.x, y: w.y, tileX: w.tileX, tileY: w.tileY,
         strength: w.strength, homelessTicks: w.homelessTicks,
         seeking: seeking ? { tx: seeking.tx, ty: seeking.ty } : null,
+        ordered: w.isOrdered,
     };
 }

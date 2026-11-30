@@ -119,6 +119,16 @@ export function replayOps(api: GodApi, ops: unknown): boolean {
                 if (api.cast(o.power, o.tx, o.ty).ok !== o.ok) inStep = false;
                 break;
             }
+            case 'order': {
+                if (!Number.isInteger(o.walker) || !isFiniteNumber(o.tx) || !isFiniteNumber(o.ty)) break;
+                if (api.order(o.walker as number, o.tx, o.ty).ok !== o.ok) inStep = false;
+                break;
+            }
+            case 'dismiss': {
+                if (!Number.isInteger(o.walker)) break;
+                if (api.dismiss(o.walker as number).ok !== o.ok) inStep = false;
+                break;
+            }
             case 'random': {
                 if (!Number.isInteger(o.count) || (o.count as number) < 1) break;
                 if ((o.count as number) > MAX_RANDOM_DRAWS) { inStep = false; break; }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fromEvent, filter, map, take, toArray } from 'rxjs';
 import { Heightmap } from '../sim/heightmap';
-import { Walker } from '../sim/walker';
+import { ORDER_COST, Walker } from '../sim/walker';
 import { World } from '../sim/world';
 import { STARTING_MANA } from '../sim/mana';
 import { type Controller, PLAYER, RIVAL } from '../sim/tribe';
@@ -241,5 +241,34 @@ describe('event delivery', () => {
         world.step();
         expect(heardByPlayer).toEqual([`${RIVAL}@5,5`, `${PLAYER}@9,9`]);
         expect(heardByRival).toEqual([`${RIVAL}@5,5`, `${PLAYER}@9,9`]);
+    });
+});
+
+describe('GodApi orders', () => {
+    it('orders your own walkers to a tile, charging ORDER_COST, and shows it in myWalkers', () => {
+        const world = bumpyWorld();
+        world.walkers.push(new Walker(1, 3, 3), new Walker(2, 4, 4, 1, RIVAL));
+        const god = world.god(PLAYER);
+        god.beginTick();
+        const [mine] = god.myWalkers();
+        expect(mine.ordered).toBe(false);
+        expect(god.order(mine, 12, 12)).toEqual({ ok: true, cost: ORDER_COST });
+        expect(world.mana).toBe(STARTING_MANA - ORDER_COST);
+        expect(god.myWalkers()[0]).toMatchObject({ ordered: true, seeking: { tx: 12, ty: 12 } });
+        expect(god.order(2, 12, 12)).toEqual({ ok: false, cost: 0, reason: 'target' }); // the rival's walker
+        expect(god.dismiss(1)).toEqual({ ok: true, cost: 0 });
+        expect(god.myWalkers()[0].ordered).toBe(false);
+    });
+
+    it('counts orders against the action budget and refuses nonsense targets', () => {
+        const world = bumpyWorld();
+        world.walkers.push(new Walker(1, 3, 3));
+        const god = world.god(PLAYER);
+        god.beginTick();
+        expect(god.order(1, 5.5, 5)).toMatchObject({ ok: false, reason: 'target' });
+        expect(god.order(null as never, 5, 5)).toMatchObject({ ok: false, reason: 'target' });
+        expect(god.order(1, '5' as never, 5)).toMatchObject({ ok: false, reason: 'target' });
+        expect(god.order(1, 5, 5)).toMatchObject({ ok: false, reason: 'budget' });
+        expect(world.walkers[0].isOrdered).toBe(false);
     });
 });

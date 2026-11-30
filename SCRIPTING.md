@@ -60,7 +60,7 @@ These return **copies**: changing them changes nothing in the game.
 | `god.mapSize` | Tiles along each side; corners go from `0` to `mapSize`. |
 | `god.myBuildings()` | `[{ id, tribe, tx, ty, level, population, capacity }]`. `level` is 1 hut, 2 house, 3 manor, 4 castle. |
 | `god.enemyBuildings()` | The same, for every other tribe. |
-| `god.myWalkers()` | `[{ id, tribe, x, y, tileX, tileY, strength, homelessTicks, seeking }]` |
+| `god.myWalkers()` | `[{ id, tribe, x, y, tileX, tileY, strength, homelessTicks, seeking, ordered }]`. `ordered` is true while it carries out your order. |
 | `god.heightAt(x, y)` | Height of corner `(x, y)`, or `-1` off the map. |
 | `god.buildingLevelAt(tx, ty)` | The biggest building the land allows on a tile (0 = none). |
 | `god.isSwamp(tx, ty)` | Whether a tile is swamp: walkers that enter it die, and nothing can be built there. |
@@ -79,9 +79,11 @@ when the action was refused.
 | `god.raise(x, y)` / `god.lower(x, y)` | Shape corner `(x, y)`. Costs one mana per corner moved. |
 | `god.levelTowards(x, y, h)` | Raise or lower corner `(x, y)` one step towards height `h`. |
 | `god.cast(power, tx, ty)` | Cast a power on a tile: `'beacon'` (20 mana), `'earthquake'` (120), `'swamp'` (80), `'flood'` (400, the whole island). |
+| `god.order(walker, tx, ty)` | Send one of your walkers (from `myWalkers()`, or its id) to land tile `(tx, ty)`, for 5 mana. It walks there without settling on the way, and raids and your beacon leave it alone. Once there it carries on as usual: it may settle, or attack if the tile is an enemy's. |
+| `god.dismiss(walker)` | Free a walker from its order (no mana). |
 | `god.log(...parts)` | Write a line to the panel's log, tagged with the tick. |
 
-**Limit:** at most **3 actions per tick**. Extra calls are refused with
+**Limit:** at most **3 actions per tick** (orders and dismissals count). Extra calls are refused with
 `reason: 'budget'`.
 
 ## Rules that keep games fair and replayable
@@ -172,9 +174,16 @@ god.on('tick', ({ tick }) => {
 });
 ```
 
-Both examples are run by the test suite
+All the examples are run by the test suite
 ([`examples.test.ts`](src/scripts/examples/examples.test.ts)), so they stay in
 step with the API.
+
+## Example: a raider (orders)
+
+Walkers raid enemy buildings within 12 tiles by themselves. This script sends a
+strong walker against a weaker building wherever it is. See
+[`src/scripts/examples/raider.js`](src/scripts/examples/raider.js); it is
+tested with the other examples.
 
 ## The computer rival
 

@@ -305,7 +305,9 @@ export class World {
         const state = this.tribes[tribe];
         if (!state) throw new RangeError(`no tribe ${tribe}`);
         const walker = this.walkers.find((w) => w.id === walkerId && w.tribe === tribe);
-        if (!walker || !isLandTile(this.heightmap, tx, ty)) return { ok: false, cost: 0, reason: 'target' };
+        if (!walker || !Number.isInteger(tx) || !Number.isInteger(ty) || !isLandTile(this.heightmap, tx, ty)) {
+            return { ok: false, cost: 0, reason: 'target' };
+        }
         if (ORDER_COST > state.mana) return { ok: false, cost: 0, reason: 'mana' };
         walker.order(tx, ty);
         state.mana -= ORDER_COST;
