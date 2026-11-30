@@ -6,21 +6,15 @@ import {
 } from './menu';
 
 describe('personaOptions', () => {
-    const personas = [
-        { name: 'easy', label: 'Easy', difficulty: 1, blurb: 'gentle' },
-        { name: 'hard', label: 'Hard', difficulty: 3, blurb: 'fierce' },
-    ];
-
-    it('lists the rivals in order, labelled with their difficulty, with one selected', () => {
-        const html = personaOptions(personas, { 1: 'easy', 3: 'hard' }, 'hard');
-        expect(html).toBe(
-            '<option value="easy" title="gentle">Easy (easy)</option>'
-            + '<option value="hard" title="fierce" selected>Hard (hard)</option>',
+    it('lists the rivals in order, each with how it plays, with one selected', () => {
+        const personas = [
+            { name: 'hermit', label: 'Hermit', style: 'keeps to itself' },
+            { name: 'raider', label: 'Raider', style: 'takes your towns' },
+        ];
+        expect(personaOptions(personas, 'raider')).toBe(
+            '<option value="hermit">Hermit: keeps to itself</option>'
+            + '<option value="raider" selected>Raider: takes your towns</option>',
         );
-    });
-
-    it('leaves the label alone for an unnamed difficulty', () => {
-        expect(personaOptions(personas.slice(0, 1), {}, 'none')).toBe('<option value="easy" title="gentle">Easy</option>');
     });
 });
 import { SCRIPT_STORAGE_KEY } from './scriptPanel';

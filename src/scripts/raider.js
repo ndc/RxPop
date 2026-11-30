@@ -1,11 +1,11 @@
 // ============================================================================
-// Tyrant: the hardest rival.
+// Raider: a builder that sends its people to take your towns.
 //
-// Everything the warlord does (see warlord.js), thinking faster and looking
-// at more of its land. It also reads the war: while it is behind its people
-// behave as usual, and once it outnumbers you it sends them raiding far. Its
-// strikes are harsher too: an earthquake on your best building when it can
-// afford one, otherwise a swamp around it to choke its growth.
+// It grows its settlements the way the builder does (see builder.js), only a
+// little faster, and it fights. It tells its people to raid sooner and
+// further, sends its strongest homeless walkers against enemy buildings they
+// can beat (god.order), rallies to its buildings under attack, and strikes
+// at the enemy more often.
 //
 // It runs with two names in scope:
 //   god - your tribe's god: events, views of the world, and actions
@@ -13,32 +13,24 @@
 // ============================================================================
 
 // --- Persona: tweak these to change how this god plays ----------------------
-const THINK_EVERY = 5;    // ticks between decisions (10 ticks = 1 second)
+const THINK_EVERY = 6;    // ticks between decisions (10 ticks = 1 second)
 const MANA_RESERVE = 10;  // mana always kept in hand, never spent
 const MAX_COST = 8;       // most mana spent on a single edit
 const GROW_WEIGHT = 1;    // how much it values growing its buildings...
 const SETTLE_WEIGHT = 0.6; // ...versus flattening land so walkers can settle
-const LOOK_AT = 6;        // buildings and walkers considered per decision
+const LOOK_AT = 5;        // buildings and walkers considered per decision
 const POWER_USE = 0.4;    // 0 = never casts powers, 1 = casts whenever it can
 const AGGRESSION = 0.4;   // 0 = only defends, 1 = strikes at every chance
 const STRIKE_EVERY = 40;  // ticks between thinking about a strike
-const RALLY_COOLDOWN = 50; // ticks between rallies to buildings under attack
-const ORDER_EVERY = 10;   // ticks between sending a walker to attack
-const ORDER_RANGE = 32;   // furthest enemy building it sends a walker to, in tiles
-const MIN_HOMELESS = 15;  // leave walkers that just left home time to settle
+const RALLY_COOLDOWN = 60; // ticks between rallies to buildings under attack
+const RAID_AFTER = 40;    // ticks a homeless walker looks for a home before raiding
+const RAID_RANGE = 14;    // tiles raiders look for enemy buildings by themselves
+const ORDER_EVERY = 20;   // ticks between sending a walker to attack
+const ORDER_RANGE = 28;   // furthest enemy building it sends a walker to, in tiles
+const MIN_HOMELESS = 20;  // leave walkers that just left home time to settle
 const ORDER_ABOVE = 200;  // only sends walkers to attack with this much mana: earthquakes come first
-const POLICY_EVERY = 50;  // ticks between rethinking how its people behave
-const AHEAD_BY = 1.3;     // it attacks once its people outnumber the enemy's this many times
-const HOLD_BACK = { raidAfter: 50, raidRange: 12 }; // policy while it is behind (the usual one)
-const ALL_OUT = { raidAfter: 30, raidRange: 18 };   // policy once it is ahead
 
-const COSTS = { beacon: 20, earthquake: 120, swamp: 80, order: 5 };
-
-// A god may act at most 3 times a tick. Edits and orders fall on the same
-// ticks, so strikes (up to two casts) and policy changes are shifted onto
-// other ticks. With a rally on top, no tick asks for more than 3.
-const STRIKE_PHASE = 3;
-const POLICY_PHASE = 4;
+const COSTS = { beacon: 20, earthquake: 120, order: 5 };
 
 const { fromEvent, filter, map } = rx;
 
@@ -125,26 +117,12 @@ function enemyPrize() {
     return prize;
 }
 
-// A swamp spares a building's own land (its claim), so aim just past the
-// claim's edge, on the far side from us, so our own walkers don't march into it.
-const CLAIM = { 1: 0, 2: 1, 3: 1, 4: 2 }; // claim radius by building level
-function swampSpot(prize, mine) {
-    const step = CLAIM[prize.level] + 2;
-    if (mine.length === 0) return { tx: prize.tx + step, ty: prize.ty };
-    const near = mine.reduce((best, b) => (tiles(b, prize) < tiles(best, prize) ? b : best));
-    const dx = Math.sign(prize.tx - near.tx);
-    const dy = Math.sign(prize.ty - near.ty);
-    return { tx: prize.tx + dx * step, ty: prize.ty + dy * step };
-}
-
 // Strike: every STRIKE_EVERY ticks, with a chance set by the persona, go after
-// the enemy's prize. An earthquake if we can afford one; otherwise a swamp
-// around it (it spares the building's own land, but nothing more can grow
-// there, and walkers that step in drown); otherwise move our beacon to our
-// building nearest to it, so our people mass at the front.
+// the enemy's prize. An earthquake if we can afford one; otherwise move our
+// beacon to our building nearest to it, so our people mass at the front.
 fromEvent(god, 'tick')
     .pipe(
-        filter(({ tick }) => (tick + god.tribe + STRIKE_PHASE) % STRIKE_EVERY === 0),
+        filter(({ tick }) => (tick + god.tribe) % STRIKE_EVERY === 0),
         filter(() => god.random() < POWER_USE * AGGRESSION),
         map(() => enemyPrize()),
         filter((prize) => prize !== null),
@@ -156,13 +134,6 @@ fromEvent(god, 'tick')
             return;
         }
         const mine = god.myBuildings();
-        if (canAfford('swamp')) {
-            const spot = swampSpot(prize, mine);
-            if (god.cast('swamp', spot.tx, spot.ty).ok) {
-                god.log(`swamp around the enemy at (${prize.tx}, ${prize.ty})`);
-                return;
-            }
-        }
         if (mine.length === 0 || !canAfford('beacon')) return;
         const front = mine.reduce((best, b) => (tiles(b, prize) < tiles(best, prize) ? b : best));
         if (god.cast('beacon', front.tx, front.ty).ok) {
@@ -172,22 +143,8 @@ fromEvent(god, 'tick')
 
 // --- War ----------------------------------------------------------------------
 
-// People in our buildings and walking about. We only see the enemy's buildings,
-// so the enemy is counted by the people in them.
-const ourPeople = () => god.myBuildings().reduce((n, b) => n + b.population, 0) + god.myWalkers().length;
-const theirPeople = () => god.enemyBuildings().reduce((n, b) => n + b.population, 0);
-
-// Read the war: hold back while behind, go all out once ahead. It decides from
-// what it sees now, so it carries on the same after a saved game is loaded.
-fromEvent(god, 'tick')
-    .pipe(filter(({ tick }) => (tick + god.tribe + POLICY_PHASE) % POLICY_EVERY === 0))
-    .subscribe(() => {
-        const ahead = ourPeople() >= theirPeople() * AHEAD_BY;
-        const want = ahead ? ALL_OUT : HOLD_BACK;
-        const now = god.policy;
-        if (now.raidAfter === want.raidAfter && now.raidRange === want.raidRange) return;
-        if (god.setPolicy(want).ok) god.log(ahead ? 'we outnumber them: all out' : 'we are behind: holding back');
-    });
+// Raid-happy people: set once, on the first tick we play.
+god.once('tick', () => god.setPolicy({ raidAfter: RAID_AFTER, raidRange: RAID_RANGE }));
 
 // Attack: every ORDER_EVERY ticks, send one strong homeless walker against the
 // nearest enemy building it can beat (more strength than the building has people).

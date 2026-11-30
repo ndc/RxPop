@@ -119,7 +119,7 @@ describe.each(PERSONAS.map((p) => p.name))('the %s persona', (persona) => {
     });
 });
 
-describe('the warlord', () => {
+describe('the raider', () => {
     it('sends a strong walker against an enemy building too far away to raid by itself', () => {
         // All land, nowhere flat (so the walker can't settle), except an enemy hut's tile.
         const map = new Heightmap(32);
@@ -129,7 +129,7 @@ describe('the warlord', () => {
         map.raise(25, 26);
         // Only the orders: no powers (with this much mana it would earthquake the hut
         // first) and no land edits (it would flatten a spot for the walker to settle).
-        const source = PERSONA_SCRIPTS.warlord
+        const source = PERSONA_SCRIPTS.raider
             .replace(/const POWER_USE = [0-9.]+/, 'const POWER_USE = 0')
             .replace(/const THINK_EVERY = [0-9]+/, 'const THINK_EVERY = 1000000');
         const world = new World(map, 1, [{ kind: 'human' }, { kind: 'script', source }]);
@@ -145,24 +145,24 @@ describe('the warlord', () => {
     });
 
     it('tells its people to raid sooner and further', () => {
-        const world = rivalHutWorld('warlord');
+        const world = rivalHutWorld('raider');
         const policy = world.god(RIVAL).policy;
-        expect(policy.raidAfter).toBe(constant('warlord', 'RAID_AFTER'));
-        expect(policy.raidRange).toBe(constant('warlord', 'RAID_RANGE'));
+        expect(policy.raidAfter).toBe(constant('raider', 'RAID_AFTER'));
+        expect(policy.raidRange).toBe(constant('raider', 'RAID_RANGE'));
     });
 });
 
-describe('the tyrant', () => {
-    const POLICY_EVERY = constant('tyrant', 'POLICY_EVERY');
-    /** One of the tyrant's policy settings, e.g. ALL_OUT. */
+describe('the strangler', () => {
+    const POLICY_EVERY = constant('strangler', 'POLICY_EVERY');
+    /** One of the strangler's policy settings, e.g. ALL_OUT. */
     function policyConstant(name: string): { raidAfter: number; raidRange: number } {
-        const match = PERSONA_SCRIPTS.tyrant.match(new RegExp(`const ${name} = \\{ raidAfter: (\\d+), raidRange: (\\d+) \\}`));
-        if (!match) throw new Error(`tyrant.js has no ${name}`);
+        const match = PERSONA_SCRIPTS.strangler.match(new RegExp(`const ${name} = \\{ raidAfter: (\\d+), raidRange: (\\d+) \\}`));
+        if (!match) throw new Error(`strangler.js has no ${name}`);
         return { raidAfter: Number(match[1]), raidRange: Number(match[2]) };
     }
 
     it('goes all out once it outnumbers the enemy, and holds back once it is behind', () => {
-        const world = frontWorld('tyrant');
+        const world = frontWorld('strangler');
         const castle = world.buildings.find((b) => b.tribe === PLAYER)!;
         const run = (enemyPeople: number) => {
             for (let i = 0; i < POLICY_EVERY; i++) {
@@ -180,7 +180,7 @@ describe('the tyrant', () => {
     });
 
     it('swamps the enemy\'s best building when it can\'t afford an earthquake', () => {
-        const world = frontWorld('tyrant');
+        const world = frontWorld('strangler');
         const castle = world.buildings.find((b) => b.tribe === PLAYER)!;
         const casts: string[] = [];
         world.god(PLAYER).on('power', (e) => { if (e.tribe === RIVAL) casts.push(e.power); });
@@ -195,25 +195,25 @@ describe('the tyrant', () => {
     });
 });
 
-describe('the seedling', () => {
+describe('the hermit', () => {
     it('never casts a power', () => {
-        expect(rivalCasts(frontWorld('seedling'), 1000)).toEqual([]);
+        expect(rivalCasts(frontWorld('hermit'), 1000)).toEqual([]);
     });
 
     it('tells its people to stay close to home', () => {
-        const world = rivalHutWorld('seedling');
+        const world = rivalHutWorld('hermit');
         const policy = world.god(RIVAL).policy;
-        expect(policy.raidAfter).toBe(constant('seedling', 'RAID_AFTER'));
-        expect(policy.raidRange).toBe(constant('seedling', 'RAID_RANGE'));
+        expect(policy.raidAfter).toBe(constant('hermit', 'RAID_AFTER'));
+        expect(policy.raidRange).toBe(constant('hermit', 'RAID_RANGE'));
     });
 
     it('spends more slowly than the builder', () => {
-        const seedling = rivalHutWorld('seedling');
+        const hermit = rivalHutWorld('hermit');
         const builder = rivalHutWorld('builder');
         for (let i = 0; i < 300; i++) {
-            seedling.step();
+            hermit.step();
             builder.step();
         }
-        expect(seedling.tribes[RIVAL].mana).toBeGreaterThan(builder.tribes[RIVAL].mana);
+        expect(hermit.tribes[RIVAL].mana).toBeGreaterThan(builder.tribes[RIVAL].mana);
     });
 });

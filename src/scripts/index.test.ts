@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PERSONA, DIFFICULTY_NAMES, PERSONAS, PERSONA_SCRIPTS, controllerSource } from '.';
+import { DEFAULT_PERSONA, PERSONAS, PERSONA_SCRIPTS, controllerSource } from '.';
 
 describe('the persona ladder', () => {
     it('gives every persona a script, and lists every script once', () => {
@@ -8,10 +8,11 @@ describe('the persona ladder', () => {
         expect([...names].sort()).toEqual(Object.keys(PERSONA_SCRIPTS).sort());
     });
 
-    it('runs from easiest to hardest, each with a named difficulty', () => {
-        const levels = PERSONAS.map((p) => p.difficulty);
-        expect(levels).toEqual([...levels].sort((a, b) => a - b));
-        for (const level of levels) expect(DIFFICULTY_NAMES[level]).toBeTruthy();
+    it('names each persona and says how it plays', () => {
+        for (const p of PERSONAS) {
+            expect(p.label).toBeTruthy();
+            expect(p.style).toBeTruthy();
+        }
     });
 
     it('starts on the builder, the rival saved games were made with', () => {

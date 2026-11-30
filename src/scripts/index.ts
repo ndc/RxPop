@@ -1,16 +1,16 @@
 // Built-in god scripts. An AI-controlled tribe ({ kind: 'ai', persona }) runs
 // the script named by its persona. Each is plain JavaScript, imported as text.
-import seedling from './seedling.js?raw';
+import hermit from './hermit.js?raw';
 import builder from './builder.js?raw';
-import warlord from './warlord.js?raw';
-import tyrant from './tyrant.js?raw';
+import raider from './raider.js?raw';
+import strangler from './strangler.js?raw';
 import type { Controller } from '../sim/tribe';
 
 export const PERSONA_SCRIPTS: Record<string, string> = {
-    seedling,
+    hermit,
     builder,
-    warlord,
-    tyrant,
+    raider,
+    strangler,
 };
 
 /** A built-in rival as the start menu offers it. */
@@ -18,21 +18,20 @@ export interface Persona {
     /** Key into PERSONA_SCRIPTS, and what a save stores. */
     name: string;
     label: string;
-    /** 1 is the easiest. */
-    difficulty: number;
-    /** One line on how it plays. */
-    blurb: string;
+    /** A few words on how it plays, shown beside its name on the menu. */
+    style: string;
 }
 
-/** What each difficulty is called on the menu. */
-export const DIFFICULTY_NAMES: Readonly<Record<number, string>> = { 1: 'easy', 2: 'normal', 3: 'hard', 4: 'brutal' };
-
-/** The built-in rivals, easiest first. */
+/**
+ * The built-in rivals. They are named for how they play, and listed from the
+ * one that does least to you to the one that does most (the ladder play-test,
+ * `npm run playtest`, checks each beats the one before it).
+ */
 export const PERSONAS: readonly Persona[] = [
-    { name: 'seedling', label: 'Seedling', difficulty: 1, blurb: 'Tends its land slowly, casts no powers, and rarely raids.' },
-    { name: 'builder', label: 'Builder', difficulty: 2, blurb: 'Grows its towns patiently, defends them, and strikes now and then.' },
-    { name: 'warlord', label: 'Warlord', difficulty: 3, blurb: 'Builds like the builder, then sends its strongest walkers to take your towns.' },
-    { name: 'tyrant', label: 'Tyrant', difficulty: 4, blurb: 'Fast and ruthless: raids all out once it outnumbers you, and swamps your towns.' },
+    { name: 'hermit', label: 'Hermit', style: 'keeps to itself, casts nothing' },
+    { name: 'builder', label: 'Builder', style: 'grows its towns, strikes now and then' },
+    { name: 'raider', label: 'Raider', style: 'sends walkers to take your towns' },
+    { name: 'strangler', label: 'Strangler', style: 'swamps your towns, raids once ahead' },
 ];
 
 /** The rival the menu picks unless you choose another. */
