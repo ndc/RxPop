@@ -4,7 +4,7 @@
 // player scripts only ever run in the browser's sandbox.
 import { describe, expect, it } from 'vitest';
 import * as rx from 'rxjs';
-import { generateIsland } from '../sim/heightmap';
+import { MAP_KINDS, type MapKind, generateMap } from '../sim/mapgen';
 import { World } from '../sim/world';
 import { findStartPositions } from '../sim/startPositions';
 import { type TribeId } from '../sim/tribe';
@@ -21,13 +21,19 @@ function people(world: World, tribe: TribeId): number {
         + world.walkers.filter((w) => w.tribe === tribe).length;
 }
 
-/** People each side has after a game of `first` (tribe 0) against `second` (tribe 1). */
-function play(first: string, second: string, seed: number): [number, number] {
-    const world = new World(generateIsland(48, seed), seed, [{ kind: 'ai', persona: first }, { kind: 'ai', persona: second }]);
+/** A game of `first` (tribe 0) against `second` (tribe 1), set up and ready to step. */
+function setUp(first: string, second: string, seed: number, kind: MapKind = 'continent'): World {
+    const world = new World(generateMap(kind, 48, seed), seed, [{ kind: 'ai', persona: first }, { kind: 'ai', persona: second }]);
     const [a, b] = findStartPositions(world.heightmap)!;
     world.spawnWalkersNear(STARTING_WALKERS, 0, a.tx, a.ty);
     world.spawnWalkersNear(STARTING_WALKERS, 1, b.tx, b.ty);
     startScripts(world, rx);
+    return world;
+}
+
+/** People each side has after a game of `first` (tribe 0) against `second` (tribe 1). */
+function play(first: string, second: string, seed: number): [number, number] {
+    const world = setUp(first, second, seed);
     for (let i = 0; i < TICKS; i++) world.step();
     return [people(world, 0), people(world, 1)];
 }
@@ -59,5 +65,18 @@ describe.runIf(import.meta.env.MODE === 'playtest')('the persona ladder', () => 
 
     it('the hermit is clearly the easiest', () => {
         expect(match('hermit', 'builder').wins).toBeGreaterThanOrEqual(30);
+    }, 120_000);
+
+    // Every land shape links the two start islands, so the rivals always meet.
+    it.each(MAP_KINDS)('the rivals come to blows on a %s map', (kind) => {
+        for (let seed = 1; seed <= 4; seed++) {
+            const world = setUp('builder', 'raider', seed, kind);
+            let met = false;
+            for (let i = 0; i < TICKS && !met; i++) {
+                world.step();
+                met = world.events.some((e) => e.kind === 'fight' || e.kind === 'raid');
+            }
+            expect(met, `${kind} seed ${seed}`).toBe(true);
+        }
     }, 120_000);
 });
