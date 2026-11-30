@@ -2,8 +2,21 @@ import { describe, expect, it } from 'vitest';
 import * as rx from 'rxjs';
 import {
     CUSTOM_RIVAL, RIVAL_SCRIPT_STORAGE_KEY, loadPanelScript, loadRivalScript, personaOptions, playerController, rivalController,
-    saveRivalScript,
+    RANDOM_MAP_KIND, resolveMapKind, saveRivalScript,
 } from './menu';
+import { MAP_KINDS } from '../sim/mapKinds';
+
+describe('resolveMapKind', () => {
+    it('keeps a shape that was picked', () => {
+        expect(resolveMapKind('archipelago', 7)).toBe('archipelago');
+    });
+
+    it('lets the seed pick for Random, the same shape every time, and every shape for some seed', () => {
+        expect(resolveMapKind(RANDOM_MAP_KIND, 123)).toBe(resolveMapKind(RANDOM_MAP_KIND, 123));
+        const seen = new Set(Array.from({ length: 20 }, (_, i) => resolveMapKind(RANDOM_MAP_KIND, i + 1)));
+        expect([...seen].sort()).toEqual([...MAP_KINDS].sort());
+    });
+});
 
 describe('personaOptions', () => {
     it('lists the rivals in order, each with how it plays, with one selected', () => {

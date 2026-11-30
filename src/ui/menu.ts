@@ -1,11 +1,14 @@
 import { SaveSlots, type SlotSummary, describeSlot } from '../save/slots';
 import type { Controller } from '../sim/tribe';
 import type { Persona } from '../scripts';
+import { MAP_KINDS, MAP_KIND_LABELS, type MapKind, isMapKind } from '../sim/mapKinds';
 import { SCRIPT_STORAGE_KEY } from './scriptPanel';
 
 /** What the player picked on the start menu. */
 export interface MenuChoice {
     mapSize: number;
+    /** The shape of the land (Random is already resolved to one shape). */
+    mapKind: MapKind;
     seed: number;
     /** A built-in persona, or CUSTOM_RIVAL when the rival plays `rivalScript`. */
     rivalPersona: string;
@@ -80,6 +83,14 @@ export const MAP_SIZES: ReadonlyArray<{ label: string; size: number }> = [
 
 const MAX_SEED = 999_999;
 
+/** The Land menu option that lets the seed pick the shape. */
+export const RANDOM_MAP_KIND = 'random';
+
+/** The shape for a Land menu value: the one picked, or for Random, one the seed picks (so a seed always gives the same map). */
+export function resolveMapKind(value: string, seed: number): MapKind {
+    return isMapKind(value) ? value : MAP_KINDS[seed % MAP_KINDS.length];
+}
+
 /** The rival menu's built-in options, in the order given, each with how it plays, and `selected` picked. */
 export function personaOptions(personas: readonly Persona[], selected: string): string {
     return personas
@@ -93,7 +104,7 @@ export function randomSeed(): number {
 }
 
 /**
- * The title card: pick a map size, a seed and the rival (a persona, or a
+ * The title card: pick a map size and shape, a seed and the rival (a persona, or a
  * script of your own), then start. The same seed, size and rival always give the same island and the
  * same rival behaviour, so a good game can be replayed. The menu keeps the
  * last choices when it comes back after a game.
@@ -101,6 +112,7 @@ export function randomSeed(): number {
 export class StartMenu {
     private readonly root: HTMLElement;
     private readonly size: HTMLSelectElement;
+    private readonly land: HTMLSelectElement;
     private readonly seed: HTMLInputElement;
     private readonly persona: HTMLSelectElement;
     private readonly rivalScript: HTMLTextAreaElement;
@@ -127,6 +139,12 @@ export class StartMenu {
                 <label>Island
                     <select data-id="size">
                         ${MAP_SIZES.map((s) => `<option value="${s.size}">${s.label} (${s.size}×${s.size})</option>`).join('')}
+                    </select>
+                </label>
+                <label>Land
+                    <select data-id="land">
+                        <option value="${RANDOM_MAP_KIND}">Random (the seed picks)</option>
+                        ${MAP_KINDS.map((k) => `<option value="${k}">${MAP_KIND_LABELS[k]}</option>`).join('')}
                     </select>
                 </label>
                 <label>Seed
@@ -163,6 +181,7 @@ export class StartMenu {
 
         const find = <T extends HTMLElement>(id: string): T => this.root.querySelector(`[data-id="${id}"]`) as T;
         this.size = find<HTMLSelectElement>('size');
+        this.land = find<HTMLSelectElement>('land');
         this.seed = find<HTMLInputElement>('seed');
         this.persona = find<HTMLSelectElement>('persona');
         this.rivalScript = find<HTMLTextAreaElement>('rival-script');
@@ -219,11 +238,13 @@ export class StartMenu {
     }
 
     private choice(): MenuChoice {
-        const seed = Math.round(Number(this.seed.value));
+        const typed = Math.round(Number(this.seed.value));
+        const seed = Number.isFinite(typed) && typed >= 1 ? Math.min(typed, MAX_SEED) : randomSeed();
         const custom = this.persona.value === CUSTOM_RIVAL;
         return {
             mapSize: Number(this.size.value),
-            seed: Number.isFinite(seed) && seed >= 1 ? Math.min(seed, MAX_SEED) : randomSeed(),
+            mapKind: resolveMapKind(this.land.value, seed),
+            seed,
             rivalPersona: this.persona.value,
             ...(custom ? { rivalScript: this.rivalScript.value } : {}),
             // Your script is the one in your script panel (kept in the browser), or the example.
