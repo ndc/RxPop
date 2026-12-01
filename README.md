@@ -14,6 +14,13 @@ npm run dev
 
 Then open the address Vite prints (usually http://localhost:5173).
 
+### Online games
+
+To play a friend over the internet, run the small game server too, and host
+or join from **Play online against a friend** on the start menu. See
+[Online games](docs/online.md) for trying it locally and for putting it on a
+Linux server with nginx.
+
 ## How to play
 
 ### The goal
