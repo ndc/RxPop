@@ -189,14 +189,32 @@ export class OnlineSession {
 }
 
 /**
- * The game server's address for a page at `pageUrl`: the `ws` path next to the
- * page, over wss:// when the page came over https://. So the game works from
- * the site root or a sub-folder, as long as nginx passes that path to the server.
+ * The game server's address for a page at `pageUrl`.
+ *
+ * `configured` is where the site says the server is (see gameServerSetting):
+ * a full address on another host, such as wss://play.example.com/ws (http://
+ * and https:// work too), or a path on the page's own host. With nothing
+ * configured, it is the `ws` path next to the page. Either way it uses wss://
+ * when the address is https://.
  */
-export function serverUrl(pageUrl: string): string {
-    const url = new URL('ws', pageUrl);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    url.search = '';
+export function serverUrl(pageUrl: string, configured?: string | null): string {
+    const url = new URL(configured?.trim() || 'ws', pageUrl);
+    if (url.protocol === 'https:') url.protocol = 'wss:';
+    else if (url.protocol === 'http:') url.protocol = 'ws:';
+    else if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+        throw new Error(`the game server address must be ws://, wss://, http:// or https://, not ${url.protocol}`);
+    }
     url.hash = '';
     return url.toString();
+}
+
+/**
+ * Where this site says the game server is, or null for the default (see serverUrl):
+ * - the page's `<meta name="rxpop-server" content="...">`, which you can edit
+ *   in the built index.html without rebuilding, or else
+ * - VITE_GAME_SERVER, set when the game is built.
+ */
+export function gameServerSetting(doc: Pick<Document, 'querySelector'>, built: string | undefined): string | null {
+    const meta = doc.querySelector<HTMLMetaElement>('meta[name="rxpop-server"]')?.content.trim();
+    return meta || built?.trim() || null;
 }

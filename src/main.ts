@@ -7,7 +7,7 @@ import type * as THREE from 'three';
 import { DEFAULT_PERSONA, PERSONAS, PERSONA_SCRIPTS } from './scripts';
 import { SaveSlots } from './save/slots';
 import { StartMenu } from './ui/menu';
-import { OnlineSession, serverUrl } from './net/session';
+import { OnlineSession, gameServerSetting, serverUrl } from './net/session';
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
 const engine = import('./game');
@@ -43,7 +43,14 @@ menu.enableOnline({
 
 function goOnline(begin: (session: OnlineSession) => void): void {
     waiting?.close();
-    const session = OnlineSession.connect(serverUrl(location.href));
+    let address: string;
+    try {
+        address = serverUrl(location.href, gameServerSetting(document, import.meta.env.VITE_GAME_SERVER));
+    } catch (error) {
+        menu.setOnlineStatus(String(error instanceof Error ? error.message : error), false);
+        return;
+    }
+    const session = OnlineSession.connect(address);
     waiting = session;
     menu.setOnlineStatus('Connecting…', true);
     session.listener = {

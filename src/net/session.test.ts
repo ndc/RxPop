@@ -4,7 +4,7 @@ import { worldHash } from '../sim/worldHash';
 import { Room } from '../../server/room';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { HASH_EVERY_TICKS } from './protocol';
-import { OnlineSession, type SessionEnd, type SessionSocket, serverUrl } from './session';
+import { OnlineSession, type SessionEnd, type SessionSocket, gameServerSetting, serverUrl } from './session';
 
 const SETTINGS = { mapKind: 'continent', mapSize: 32, seed: 11 } as const;
 
@@ -104,5 +104,28 @@ describe('serverUrl', () => {
     it('is the ws path next to the page, secure when the page is', () => {
         expect(serverUrl('http://localhost:5173/')).toBe('ws://localhost:5173/ws');
         expect(serverUrl('https://example.com/games/rxpop/index.html?x=1#y')).toBe('wss://example.com/games/rxpop/ws');
+    });
+
+    it('goes wherever the site configured, on any host', () => {
+        const page = 'https://games.example.com/rxpop/';
+        expect(serverUrl(page, 'wss://play.example.net:9000/ws')).toBe('wss://play.example.net:9000/ws');
+        expect(serverUrl(page, 'https://play.example.net/rxpop')).toBe('wss://play.example.net/rxpop');
+        expect(serverUrl('http://localhost:5173/', 'http://127.0.0.1:8787/ws')).toBe('ws://127.0.0.1:8787/ws');
+        expect(serverUrl(page, '/game-server')).toBe('wss://games.example.com/game-server');
+        expect(serverUrl(page, '  ')).toBe('wss://games.example.com/rxpop/ws'); // blank: the default
+        expect(() => serverUrl(page, 'ftp://play.example.net/')).toThrow(/ws:\/\//);
+    });
+});
+
+describe('gameServerSetting', () => {
+    const page = (content: string | null) => ({
+        querySelector: () => (content === null ? null : { content }),
+    }) as unknown as Pick<Document, 'querySelector'>;
+
+    it('prefers the page\'s meta tag, then the build setting, else none', () => {
+        expect(gameServerSetting(page('wss://a/ws'), 'wss://b/ws')).toBe('wss://a/ws');
+        expect(gameServerSetting(page(''), 'wss://b/ws')).toBe('wss://b/ws');
+        expect(gameServerSetting(page(null), undefined)).toBeNull();
+        expect(gameServerSetting(page(' '), ' ')).toBeNull();
     });
 });
