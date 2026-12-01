@@ -10,6 +10,7 @@ import {
 import { type Controller, PLAYER, type TribeId, TribeState, applyPolicy } from './tribe';
 import { type CastResult, POWER_COSTS, type PowerKind, SWAMP_RADIUS, earthquake, pullToBeacons } from './powers';
 import { GodApi } from '../script/godApi';
+import { type AppliedCommand, type PlayerCommand, type TribeCommand, applyCommand } from './playerCommands';
 import {
     RAID_RETARGET_TICKS, type RaidResult, chooseRaidTargets, raid, resolveWalkerFights,
 } from './combat';
@@ -72,6 +73,10 @@ export class World {
     /** Swamp tiles (index ty * size + tx), each with the corner heights it had when it became swamp. */
     private readonly swamps = new Map<number, number[]>();
     private swampChanges = 0;
+    /** Commands waiting for the next tick (see queueCommand). */
+    private readonly pendingCommands: TribeCommand[] = [];
+    /** The commands applied at the start of the last `step()`, in order, with how each went. */
+    readonly appliedCommands: AppliedCommand[] = [];
 
     constructor(heightmap: Heightmap, seed: number, controllers: Controller[] = [{ kind: 'human' }]) {
         this.heightmap = heightmap;
@@ -204,6 +209,10 @@ export class World {
         this.godBacklog.push(...this.events.slice(this.dispatchedUpTo));
         this.events.length = 0;
         this.dispatchedUpTo = 0;
+        // The gods' clicks since the last tick come first, so this tick's events include them.
+        this.appliedCommands.length = 0;
+        for (const { tribe, command } of this.pendingCommands) this.appliedCommands.push(applyCommand(this, tribe, command));
+        this.pendingCommands.length = 0;
         if (this.tick % RAID_RETARGET_TICKS === 0) {
             chooseRaidTargets(this.walkers, this.buildings, (tribe) => this.tribes[tribe].policy);
             pullToBeacons(this.walkers, this.tribes);
@@ -231,6 +240,16 @@ export class World {
     /** The second phase of `step()`: every god of this world hears `forGods`, in tribe order. */
     dispatchGods(forGods: readonly GameEvent[]): void {
         for (const god of [...this.gods.values()].sort((a, b) => a.tribe - b.tribe)) god.dispatch(forGods);
+    }
+
+    /**
+     * Queue a command from `tribe`'s human god, applied at the start of the next
+     * tick (see PlayerCommand). Its result is in `appliedCommands` after that
+     * tick. Queued commands are not part of a snapshot.
+     */
+    queueCommand(tribe: TribeId, command: PlayerCommand): void {
+        if (!this.tribes[tribe]) throw new RangeError(`no tribe ${tribe}`);
+        this.pendingCommands.push({ tribe, command });
     }
 
     /** The human player's mana (shortcut for `tribes[PLAYER].mana`). */

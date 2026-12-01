@@ -6,6 +6,8 @@ import { type Controller, PLAYER, RIVAL } from './sim/tribe';
 import { findStartPositions } from './sim/startPositions';
 import { FixedStepLoop } from './sim/gameLoop';
 import { terraformCost } from './sim/mana';
+import { POWER_COSTS } from './sim/powers';
+import { type AppliedCommand, type PlayerCommand, applyCommand } from './sim/playerCommands';
 import { ScriptRunner } from './script/runner';
 import { PERSONA_SCRIPTS, controllerSource } from './scripts';
 import { SEABED_COLOUR, TerrainMesh } from './render/terrainMesh';
@@ -171,6 +173,7 @@ export class Game {
                 this.effects.addEvents(world);
                 this.minimap.addEvents(world.events, performance.now());
                 this.playSounds(world.events);
+                this.commandFeedback(world.appliedCommands);
                 for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
             });
         });
@@ -385,18 +388,14 @@ export class Game {
             }
             const tile = e.button === 0 ? this.picker.pickTile(e.clientX, e.clientY) : null;
             if (!tile) return;
-            const cast = world.castPower(PLAYER, tool, tile.x, tile.y);
-            // Casts happen between ticks, so show the cast's effect now rather than after the next tick.
-            const castEvent = world.events.at(-1);
-            if (cast.ok && castEvent?.kind === 'power') this.effects.add(world, castEvent);
-            if (cast.ok) {
-                this.sfx.power(tool);
-                this.selectTool('shape'); // one cast per selection, so mana isn't spent by accident
-            }
-            else if (cast.reason === 'mana') {
+            // Refuse a cast you can't afford now, keeping the power selected so you can try again.
+            if (world.tribes[PLAYER].mana < POWER_COSTS[tool]) {
                 this.hud.flashNotEnoughMana();
                 this.sfx.denied();
+                return;
             }
+            this.submit({ kind: 'cast', power: tool, tx: tile.x, ty: tile.y });
+            this.selectTool('shape'); // one cast per selection, so mana isn't spent by accident
             return;
         }
 
@@ -404,19 +403,50 @@ export class Game {
         if (!corner) return;
         const action = e.button === 0 ? 'raise' : e.button === 2 ? 'lower' : null;
         if (!action) return;
-        // Costs mana; refused when there isn't enough. The land redraws on the next frame.
-        const result = world.terraform(corner.x, corner.y, action);
-        if (result.ok && result.cost > 0) this.sfx.shape(action === 'raise');
-        if (!result.ok) {
-            this.hud.flashNotEnoughMana();
-            this.sfx.denied();
+        // Costs mana; refused when there isn't enough. The land redraws once it is applied.
+        this.submit({ kind: action, x: corner.x, y: corner.y });
+    }
+
+    /**
+     * Hand a command to the world: it is applied at the start of the next tick
+     * (see World.queueCommand), and commandFeedback reports how it went. While
+     * paused, ticks don't run, so it is applied straight away instead.
+     */
+    private submit(command: PlayerCommand): void {
+        const world = this.world;
+        if (!this.simLoop.paused) {
+            world.queueCommand(PLAYER, command);
+            return;
+        }
+        const eventsBefore = world.events.length;
+        const applied = applyCommand(world, PLAYER, command);
+        for (const event of world.events.slice(eventsBefore)) {
+            if (event.kind === 'power') {
+                this.effects.add(world, event);
+                this.sfx.power(event.power);
+            }
+        }
+        this.commandFeedback([applied]);
+    }
+
+    /** Sounds and warnings for your own commands, once they have been applied. */
+    private commandFeedback(applied: readonly AppliedCommand[]): void {
+        for (const a of applied) {
+            if (a.tribe !== PLAYER) continue;
+            const kind = a.command.kind;
+            if ((kind === 'raise' || kind === 'lower') && a.ok && a.cost > 0) this.sfx.shape(kind === 'raise');
+            if (!a.ok && a.reason === 'mana') {
+                this.hud.flashNotEnoughMana();
+                this.sfx.denied();
+            }
         }
     }
 
     /** Tell your god's script `name` about the tile under `at` (see World.issueCommand). */
     private sendCommand(name: string, at: { x: number; y: number } | null): void {
         const tile = at ? this.picker.pickTile(at.x, at.y) : null;
-        if (!tile || !this.world.issueCommand(PLAYER, name, tile.x, tile.y)) return;
+        if (!tile) return;
+        this.submit({ kind: 'command', name, tx: tile.x, ty: tile.y });
         const heard = this.scripts.state(PLAYER) === 'running';
         const text = heard ? `Command "${name}" sent to your script` : `Command "${name}": no script is running to hear it`;
         this.alertFeed.push({ key: `command:${name}`, tone: 'info', text, tx: tile.x, ty: tile.y }, performance.now());
