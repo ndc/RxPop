@@ -138,7 +138,8 @@ export class Walker {
         const goalY = this.targetTy + 0.5;
         const dx = goalX - this.x;
         const dy = goalY - this.y;
-        const dist = Math.hypot(dx, dy);
+        // Math.sqrt is exact in every JavaScript engine (Math.hypot is not), so online players agree.
+        const dist = Math.sqrt(dx * dx + dy * dy);
 
         if (dist > WALK_SPEED) {
             this.x += (dx / dist) * WALK_SPEED;
