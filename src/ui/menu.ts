@@ -77,13 +77,29 @@ export function saveRivalScript(source: string, storage = defaultStorage()): voi
     }
 }
 
+/**
+ * The sizes the menu offers. 192 is the largest that still plays smoothly;
+ * above it, redrawing the land after each change hitches (docs/performance.md).
+ */
 export const MAP_SIZES: ReadonlyArray<{ label: string; size: number }> = [
     { label: 'Small', size: 32 },
     { label: 'Normal', size: 48 },
     { label: 'Large', size: 64 },
+    { label: 'Huge', size: 128 },
+    { label: 'Giant', size: 192 },
 ];
 
 const MAX_SEED = 999_999;
+
+/**
+ * Dev builds only: `?mapSize=N` (16 to 512) plays a map of any size instead of
+ * the menu's, for measuring how big a map can be (docs/performance.md).
+ */
+function devMapSize(): number | null {
+    if (!import.meta.env.DEV) return null;
+    const size = Number(new URLSearchParams(location.search).get('mapSize'));
+    return Number.isInteger(size) && size >= 16 && size <= 512 ? size : null;
+}
 
 /** The Land menu option that lets the seed pick the shape. */
 export const RANDOM_MAP_KIND = 'random';
@@ -250,7 +266,7 @@ export class StartMenu {
         const seed = Number.isFinite(typed) && typed >= 1 ? Math.min(typed, MAX_SEED) : randomSeed();
         const custom = this.persona.value === CUSTOM_RIVAL;
         return {
-            mapSize: Number(this.size.value),
+            mapSize: devMapSize() ?? Number(this.size.value),
             mapKind: resolveMapKind(this.land.value, seed),
             seed,
             rivalPersona: this.persona.value,

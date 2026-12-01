@@ -30,6 +30,7 @@ import type { GameEvent } from './sim/world';
 import { isTyping, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
+import { devPerf } from './devPerf';
 
 export interface GameOptions {
     /** Tiles along each side of the island. */
@@ -162,13 +163,17 @@ export class Game {
         void this.scripts.startControllerScripts();
 
         // Each tick's events become short visual effects and, where they matter to you, alerts.
-        this.simLoop = new FixedStepLoop(() => this.scripts.step().then(() => {
-            if (this.disposed) return;
-            this.effects.addEvents(world);
-            this.minimap.addEvents(world.events, performance.now());
-            this.playSounds(world.events);
-            for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
-        }));
+        this.simLoop = new FixedStepLoop(() => {
+            const started = performance.now();
+            return this.scripts.step().then(() => {
+                devPerf?.tickDone(performance.now() - started);
+                if (this.disposed) return;
+                this.effects.addEvents(world);
+                this.minimap.addEvents(world.events, performance.now());
+                this.playSounds(world.events);
+                for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
+            });
+        });
 
         // --- Camera --------------------------------------------------------------
         // Start looking at the player's own people (Home returns here).
@@ -267,7 +272,7 @@ export class Game {
         window.addEventListener('resize', () => this.resize(), { signal });
 
         // Dev builds only: expose the world for poking at from the browser console.
-        if (import.meta.env.DEV) Object.assign(window, { world, game: this });
+        if (import.meta.env.DEV) Object.assign(window, { world, game: this, perf: devPerf });
     }
 
     /** Start drawing and simulating on the shared renderer. */
@@ -315,6 +320,8 @@ export class Game {
         const elapsed = (now - this.lastFrame) / 1000;
         this.lastFrame = now;
         const world = this.world;
+        const workStarted = performance.now();
+        devPerf?.frameGap.add(elapsed * 1000);
 
         // Once one tribe is left the world freezes and the result card is shown;
         // the camera still works so you can look over the island.
@@ -329,7 +336,9 @@ export class Game {
         }
         // Redraw the land whenever anyone (you, a rival god, a power) has changed it.
         if (world.heightmap.version !== this.drawnLandVersion || world.swampVersion !== this.drawnSwampVersion) {
+            const rebuildStarted = performance.now();
             this.terrain.update(world.heightmap, (tx, ty) => world.isSwamp(tx, ty));
+            devPerf?.terrainRebuild.add(performance.now() - rebuildStarted);
             this.drawnLandVersion = world.heightmap.version;
             this.drawnSwampVersion = world.swampVersion;
         }
@@ -347,6 +356,7 @@ export class Game {
         this.controls.update();
         this.updateHover();
         this.renderer.render(this.scene, this.camera);
+        devPerf?.frameWork.add(performance.now() - workStarted);
     }
 
     /**

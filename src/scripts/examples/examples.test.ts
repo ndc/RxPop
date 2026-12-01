@@ -1,4 +1,4 @@
-// The example scripts shown in SCRIPTING.md, run for real so the docs stay true.
+// The example scripts shown in docs/scripting.md, run for real so the docs stay true.
 import { describe, expect, it } from 'vitest';
 import * as rx from 'rxjs';
 import { Heightmap } from '../../sim/heightmap';
