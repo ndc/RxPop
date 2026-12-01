@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MAP_KIND_LABELS, type MapKind, generateMap } from './sim/mapgen';
+import { MAP_KIND_LABELS, type MapKind } from './sim/mapgen';
 import { type Outcome, World } from './sim/world';
-import { type Controller, PLAYER, RIVAL, type TribeId } from './sim/tribe';
-import { findStartPositions } from './sim/startPositions';
+import { PLAYER, RIVAL, type TribeId } from './sim/tribe';
+import { newGameWorld } from './sim/newGame';
 import { FixedStepLoop } from './sim/gameLoop';
 import { terraformCost } from './sim/mana';
 import { POWER_COSTS } from './sim/powers';
@@ -55,7 +55,6 @@ export interface GameOptions {
     localTribe?: TribeId;
 }
 
-const STARTING_WALKERS = 10;
 const SKY = 0x9cc8e8;
 /** A press and release that moved less than this is a click, not a camera drag. */
 const CLICK_MAX_MOVE_PX = 5;
@@ -141,8 +140,11 @@ export class Game {
 
         // --- World -------------------------------------------------------------
         // A new island from the seed, or a saved game carried on exactly where it was.
-        const tribes: Controller[] = [playerController(options), rivalController(options)];
-        this.world = options.snapshot ? World.fromSnapshot(options.snapshot) : new World(generateMap(mapKind, mapSize, seed), seed, tribes);
+        // A new game: each tribe starts as a cluster of walkers at opposite ends of the island.
+        const fresh = options.snapshot
+            ? null
+            : newGameWorld(mapKind, mapSize, seed, [playerController(options), rivalController(options)]);
+        this.world = fresh?.world ?? World.fromSnapshot(options.snapshot!);
         const world = this.world;
         this.you = options.localTribe ?? PLAYER;
         if (!world.tribes[this.you]) throw new RangeError(`no tribe ${this.you}`);
@@ -154,16 +156,10 @@ export class Game {
         this.drawnLandVersion = world.heightmap.version;
         this.drawnSwampVersion = world.swampVersion;
 
-        // A new game: each tribe starts as a cluster of walkers at opposite ends of the island.
-        // The camera starts on the player's people.
+        // The camera starts on your people.
         let home = { tx: mapSize / 2, ty: mapSize / 2 };
-        if (!options.snapshot) {
-            const starts = findStartPositions(world.heightmap);
-            if (!starts) throw new Error('the island is too small for two tribes');
-            const [playerStart, rivalStart] = starts;
-            world.spawnWalkersNear(STARTING_WALKERS, PLAYER, playerStart.tx, playerStart.ty);
-            world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
-            home = this.you === RIVAL ? rivalStart : playerStart;
+        if (fresh) {
+            home = fresh.starts[this.you] ?? home;
         } else {
             const mine = world.buildings.find((b) => b.tribe === this.you) ?? world.walkers.find((w) => w.tribe === this.you);
             if (mine) home = 'tx' in mine ? { tx: mine.tx, ty: mine.ty } : { tx: mine.tileX, ty: mine.tileY };

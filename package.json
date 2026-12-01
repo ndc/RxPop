@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:server": "tsc --noEmit -p server/tsconfig.json && vite build --ssr server/main.ts --outDir dist-server",
+    "server": "node dist-server/main.js",
     "preview": "vite preview",
     "test": "vitest run",
     "playtest": "vitest run --mode playtest src/scripts/ladder.test.ts",
@@ -13,10 +15,12 @@
   },
   "dependencies": {
     "rxjs": "^7.8.2",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",
+    "@types/ws": "^8.18.1",
     "typescript": "^5.6.3",
     "vite": "^6.4.6",
     "vitest": "^4.1.12"
