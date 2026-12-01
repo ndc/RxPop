@@ -1,5 +1,5 @@
 import type { GameEvent, World } from '../sim/world';
-import { PLAYER } from '../sim/tribe';
+import { PLAYER, type TribeId } from '../sim/tribe';
 import { tribeCss } from '../render/paint';
 
 /** Minimap size on screen, in CSS pixels. */
@@ -76,12 +76,12 @@ export class Minimap {
         });
     }
 
-    /** Add pings for a tick's fights and raids. */
-    addEvents(events: readonly GameEvent[], now: number): void {
+    /** Add pings for a tick's fights and raids; raids on `you` show in alarm red. */
+    addEvents(events: readonly GameEvent[], now: number, you: TribeId = PLAYER): void {
         for (const e of events) {
             if (e.kind === 'fight') this.pings.push({ tx: e.x, ty: e.y, colour: '#fff3b0', born: now });
             if (e.kind === 'raid') {
-                const colour = e.defender === PLAYER ? '#ff6a5a' : tribeCss(e.attacker);
+                const colour = e.defender === you ? '#ff6a5a' : tribeCss(e.attacker);
                 this.pings.push({ tx: e.tx + 0.5, ty: e.ty + 0.5, colour, born: now });
             }
         }

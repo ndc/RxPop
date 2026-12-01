@@ -1,5 +1,5 @@
 import type { Outcome } from '../sim/world';
-import { PLAYER } from '../sim/tribe';
+import { PLAYER, type TribeId } from '../sim/tribe';
 
 /**
  * Full-screen result card shown when the game ends: Victory, Defeat or a draw,
@@ -22,8 +22,9 @@ export class GameOverScreen {
         return !this.root.hidden;
     }
 
-    show(outcome: Extract<Outcome, { over: true }>, survivors: number): void {
-        const won = outcome.winner === PLAYER;
+    /** Show the result as `you` (a tribe) see it. */
+    show(outcome: Extract<Outcome, { over: true }>, survivors: number, you: TribeId = PLAYER): void {
+        const won = outcome.winner === you;
         const title = outcome.winner === null ? 'Nobody survived' : won ? 'Victory' : 'Defeat';
         const detail = outcome.winner === null
             ? 'Every tribe has perished.'
