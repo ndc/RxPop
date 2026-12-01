@@ -33,6 +33,7 @@ import { isTyping, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 import { devPerf } from './devPerf';
+import type { OnlineSession, SessionEnd } from './net/session';
 
 export interface GameOptions {
     /** Tiles along each side of the island. */
@@ -53,6 +54,11 @@ export interface GameOptions {
     snapshot?: WorldSnapshot;
     /** The tribe you play; PLAYER (tribe 0) unless an online game gave you another. */
     localTribe?: TribeId;
+    /**
+     * An online game: its connection, already started (pass its starting
+     * snapshot as `snapshot` and its tribe as `localTribe`). The game closes it on dispose.
+     */
+    online?: OnlineSession;
 }
 
 const SKY = 0x9cc8e8;
@@ -139,8 +145,8 @@ export class Game {
         this.scene.add(sun);
 
         // --- World -------------------------------------------------------------
-        // A new island from the seed, or a saved game carried on exactly where it was.
-        // A new game: each tribe starts as a cluster of walkers at opposite ends of the island.
+        // A new island from the seed (each tribe a cluster of walkers at opposite ends),
+        // or a saved game carried on exactly where it was, or an online game's start.
         const fresh = options.snapshot
             ? null
             : newGameWorld(mapKind, mapSize, seed, [playerController(options), rivalController(options)]);
@@ -171,18 +177,21 @@ export class Game {
         void this.scripts.startControllerScripts();
 
         // Each tick's events become short visual effects and, where they matter to you, alerts.
-        this.simLoop = new FixedStepLoop(() => {
-            const started = performance.now();
-            return this.scripts.step().then(() => {
-                devPerf?.tickDone(performance.now() - started);
-                if (this.disposed) return;
-                this.effects.addEvents(world);
-                this.minimap.addEvents(world.events, performance.now(), this.you);
-                this.playSounds(world.events);
-                this.commandFeedback(world.appliedCommands);
-                for (const alert of alertsFor(world.events, this.you)) this.alertFeed.push(alert, performance.now());
+        // Online, the ticks are the server's: run each as it arrives, and wait when none has.
+        const online = options.online;
+        this.simLoop = new FixedStepLoop(online
+            ? () => {
+                if (online.advance(world) === 0) return false;
+                this.afterTick();
+                return undefined;
+            }
+            : () => {
+                const started = performance.now();
+                return this.scripts.step().then(() => {
+                    devPerf?.tickDone(performance.now() - started);
+                    if (!this.disposed) this.afterTick();
+                });
             });
-        });
 
         // --- Camera --------------------------------------------------------------
         // Start looking at the player's own people (Home returns here).
@@ -207,12 +216,13 @@ export class Game {
         leftColumn.className = 'left-column';
         this.ui.appendChild(leftColumn);
         const scripted = world.tribes[this.you].controller.kind === 'script' ? ' · you: script' : '';
-        this.hud = new Hud(leftColumn, `${MAP_KIND_LABELS[mapKind]} ${mapSize}×${mapSize} · seed ${seed} · rival: ${options.rivalPersona}${scripted}`, {
+        const versus = online ? `online game ${online.code ?? ''}` : `rival: ${options.rivalPersona}${scripted}`;
+        this.hud = new Hud(leftColumn, `${MAP_KIND_LABELS[mapKind]} ${mapSize}×${mapSize} · seed ${seed} · ${versus}`, {
             togglePause: () => this.togglePause(),
             slower: () => this.changeSpeed(-1),
             faster: () => this.changeSpeed(1),
             toggleMute: () => this.toggleMute(),
-            openSave: () => this.saveDialog.open(),
+            openSave: () => { if (!online) this.saveDialog.open(); },
             openHelp: () => this.openHelp(),
         }, this.you);
         this.hud.showMuted(this.sfx.muted);
@@ -244,6 +254,15 @@ export class Game {
             signal: this.listeners.signal,
             onClose: () => this.setPaused(this.pausedBeforeHelp),
         });
+
+        // Online: both players share one clock, so nobody can pause, change speed or save,
+        // and no scripts run (a script acting on your copy alone would split it from the server's).
+        if (online) {
+            this.scriptPanel.hide();
+            this.rivalPanel.hide();
+            online.listener = { end: (why) => this.onlineEnded(why) };
+            if (online.ended) this.onlineEnded(online.ended);
+        }
 
         // --- Input ---------------------------------------------------------------
         this.picker = new TerrainPicker(this.camera, canvas, this.terrain.mesh, world.heightmap);
@@ -300,6 +319,10 @@ export class Game {
         this.controls.removeEventListener('change', this.clampCamera);
         this.controls.dispose();
         this.disposed = true;
+        if (this.options.online) {
+            this.options.online.listener = {};
+            this.options.online.close();
+        }
         this.scriptPanel.stop();
         this.scripts.stopAll();
         this.ui.remove();
@@ -416,10 +439,15 @@ export class Game {
     /**
      * Hand a command to the world: it is applied at the start of the next tick
      * (see World.queueCommand), and commandFeedback reports how it went. While
-     * paused, ticks don't run, so it is applied straight away instead.
+     * paused, ticks don't run, so it is applied straight away instead. Online,
+     * it goes to the server, and comes back in a tick like everyone else's.
      */
     private submit(command: PlayerCommand): void {
         const world = this.world;
+        if (this.options.online) {
+            this.options.online.sendCommand(command);
+            return;
+        }
         if (!this.simLoop.paused) {
             world.queueCommand(this.you, command);
             return;
@@ -433,6 +461,29 @@ export class Game {
             }
         }
         this.commandFeedback([applied]);
+    }
+
+    /** After each tick: its events become effects, pings, sounds and alerts. */
+    private afterTick(): void {
+        const world = this.world;
+        const now = performance.now();
+        this.effects.addEvents(world);
+        this.minimap.addEvents(world.events, now, this.you);
+        this.playSounds(world.events);
+        this.commandFeedback(world.appliedCommands);
+        for (const alert of alertsFor(world.events, this.you)) this.alertFeed.push(alert, now);
+    }
+
+    /** An online game stopped before anyone won: say why on the result card. */
+    private onlineEnded(why: SessionEnd): void {
+        if (this.disposed || this.gameOver.visible) return;
+        if (why.kind === 'left') {
+            this.gameOver.showMessage('Victory', 'Your opponent left the game.', true);
+            this.sfx.victory();
+        } else {
+            const reason = why.kind === 'error' ? why.reason : 'the connection to the server was lost';
+            this.gameOver.showMessage('Game over', `The online game ended: ${reason}.`, false);
+        }
     }
 
     /** Sounds and warnings for your own commands, once they have been applied. */
@@ -499,6 +550,7 @@ export class Game {
     }
 
     private setPaused(paused: boolean): void {
+        if (this.options.online) return; // the server's clock can't be paused
         this.simLoop.paused = paused;
         this.hud.showSpeed(this.simLoop.speed, this.simLoop.paused);
     }
@@ -513,6 +565,7 @@ export class Game {
 
     /** Step the game speed up or down through SPEEDS. */
     private changeSpeed(direction: 1 | -1): void {
+        if (this.options.online) return; // the server sets the pace
         const i = SPEEDS.indexOf(this.simLoop.speed);
         this.simLoop.speed = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + direction))];
         this.hud.showSpeed(this.simLoop.speed, this.simLoop.paused);

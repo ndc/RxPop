@@ -4,7 +4,11 @@ export default defineConfig({
     // Emit relative asset links, so the built game works from any folder
     // (e.g. example.com/games/terraform/), not only from the site root.
     base: './',
-    server: { port: 5173 },
+    server: {
+        port: 5173,
+        // Online games in development: start the game server too (npm run build:server && npm run server).
+        proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true } },
+    },
     build: {
         rollupOptions: {
             output: {

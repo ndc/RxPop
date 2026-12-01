@@ -75,6 +75,15 @@ export class Heightmap {
         return map;
     }
 
+    /** Replace every corner height (as returned by `toArray`), e.g. to resync with an online server. */
+    load(heights: readonly number[]): void {
+        if (heights.length !== this.heights.length) {
+            throw new RangeError(`expected ${this.heights.length} heights for size ${this.size}, got ${heights.length}`);
+        }
+        this.heights.set(heights);
+        this.changes++;
+    }
+
     /** An independent copy, e.g. to try an edit and see what it would cost. */
     clone(): Heightmap {
         const copy = new Heightmap(this.size, this.maxHeight);

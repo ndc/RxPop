@@ -110,6 +110,12 @@ export class ScriptPanel {
         this.root.classList.add('collapsed');
     }
 
+    /** Take the panel off the screen altogether (online games run no scripts). */
+    hide(): void {
+        this.collapse();
+        this.root.hidden = true;
+    }
+
     /** Start the editor's script (restarting it if one is running). */
     run(): void {
         const generation = ++this.generation;
