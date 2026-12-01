@@ -165,6 +165,23 @@
       .menu-status:empty { display: none; }
       .menu-status { font-size: 12px; text-align: center; opacity: 0.85; }
 
+      .script-panel[hidden] { display: none; }
+      .menu-online { display: grid; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+      .menu-online[hidden] { display: none; }
+      .menu-online-hint { font-size: 11px; opacity: 0.7; }
+      .menu-online-row { display: flex; gap: 6px; }
+      .menu-online-row input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 0.15em; }
+      .menu-online button {
+        padding: 8px 12px; border: 1px solid #2c3a4c; border-radius: 6px; cursor: pointer;
+        background: #16202d; color: #eef3f8; font: 600 13px system-ui, sans-serif; white-space: nowrap;
+      }
+      .menu-online button:hover { background: #1f2d3f; }
+      .menu-online button:disabled { opacity: 0.5; cursor: default; }
+      .menu-online button[hidden] { display: none; }
+      .menu-online-status:empty { display: none; }
+      .menu-online-status { font-size: 12px; line-height: 1.5; }
+      .menu-online-status b { font-size: 18px; letter-spacing: 0.2em; color: #ffd76a; user-select: all; }
+
       .menu-saves { display: grid; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
       .menu-saves[hidden] { display: none; }
       .menu-saves-title { font-size: 12px; font-weight: 600; opacity: 0.9; }

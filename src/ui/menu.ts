@@ -5,6 +5,7 @@ import { MAP_KINDS, MAP_KIND_LABELS, type MapKind, isMapKind } from '../sim/mapK
 import { SCRIPT_STORAGE_KEY } from './scriptPanel';
 import { HelpPanel, hasSeenHelp, keyLabelFrom } from './helpPanel';
 import { loadKeyMap } from '../input/keybindings';
+import { type OnlineGameSettings, ROOM_CODE_LENGTH, normaliseRoomCode } from '../net/protocol';
 
 /** What the player picked on the start menu. */
 export interface MenuChoice {
@@ -18,6 +19,15 @@ export interface MenuChoice {
     rivalScript?: string;
     /** Your own script, when it plays your tribe from the first tick (script vs script). */
     playerScript?: string;
+}
+
+/** What the menu's online buttons do (see StartMenu.enableOnline). */
+export interface OnlineMenuHandlers {
+    host(settings: OnlineGameSettings): void;
+    /** `code` is already cleaned up (see normaliseRoomCode). */
+    join(code: string): void;
+    /** Give up waiting for the online game. */
+    cancel(): void;
 }
 
 /** Who plays your tribe: you, or your script from the first tick. Your clicks work either way. */
@@ -195,6 +205,17 @@ export class StartMenu {
                 </div>
                 <button type="submit" class="menu-start">Start</button>
                 <div class="menu-status" data-id="status" role="status"></div>
+                <div class="menu-online" data-id="online" hidden>
+                    <div class="menu-saves-title">Play online against a friend</div>
+                    <div class="menu-online-hint">Hosting uses the island, land and seed above. Rivals and scripts sit this one out.</div>
+                    <div class="menu-online-row">
+                        <button type="button" data-id="host">Host online game</button>
+                        <input data-id="code" maxlength="${ROOM_CODE_LENGTH + 2}" placeholder="Code" aria-label="Game code" autocomplete="off">
+                        <button type="button" data-id="join">Join</button>
+                    </div>
+                    <div class="menu-online-status" data-id="online-status" role="status"></div>
+                    <button type="button" data-id="online-cancel" hidden>Cancel</button>
+                </div>
                 <div class="menu-saves" data-id="saves"></div>
             </form>`;
         parent.appendChild(this.root);
@@ -242,6 +263,53 @@ export class StartMenu {
     setStatus(text: string): void {
         (this.root.querySelector('[data-id="status"]') as HTMLElement).textContent = text;
         (this.root.querySelector('.menu-start') as HTMLButtonElement).disabled = text !== '';
+    }
+
+    /**
+     * Show the online section: Host starts a room with the island, land and
+     * seed picked above; Join joins the room whose code was typed.
+     */
+    enableOnline(handlers: OnlineMenuHandlers): void {
+        const find = <T extends HTMLElement>(id: string): T => this.root.querySelector(`[data-id="${id}"]`) as T;
+        const code = find<HTMLInputElement>('code');
+        find('online').hidden = false;
+        find('host').addEventListener('click', () => {
+            const { mapSize, mapKind, seed } = this.choice();
+            handlers.host({ mapSize, mapKind, seed });
+        });
+        const join = () => {
+            const normalised = normaliseRoomCode(code.value);
+            if (!normalised) {
+                this.setOnlineStatus(`A game code is ${ROOM_CODE_LENGTH} letters.`, false);
+                return;
+            }
+            handlers.join(normalised);
+        };
+        find('join').addEventListener('click', join);
+        code.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault(); // not the form's Start
+            join();
+        });
+        find('online-cancel').addEventListener('click', () => handlers.cancel());
+    }
+
+    /**
+     * What the online game is doing, e.g. "Waiting for your friend". While
+     * `busy`, Start, Host and Join are disabled and Cancel shows. `code`, if
+     * given, is shown large after the text, for reading out to a friend.
+     */
+    setOnlineStatus(text: string, busy: boolean, code?: string): void {
+        const find = <T extends HTMLElement>(id: string): T => this.root.querySelector(`[data-id="${id}"]`) as T;
+        const status = find('online-status');
+        status.textContent = text;
+        if (code) {
+            status.append(' ');
+            status.appendChild(document.createElement('b')).textContent = code;
+        }
+        for (const id of ['host', 'join', 'code']) find<HTMLButtonElement>(id).disabled = busy;
+        (this.root.querySelector('.menu-start') as HTMLButtonElement).disabled = busy;
+        find('online-cancel').hidden = !busy;
     }
 
     /** "Continue" buttons for every saved game. Running scripts restart when a game is loaded. */

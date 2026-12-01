@@ -260,6 +260,7 @@ export class Game {
         if (online) {
             this.scriptPanel.hide();
             this.rivalPanel.hide();
+            this.hud.hideClockControls();
             online.listener = { end: (why) => this.onlineEnded(why) };
             if (online.ended) this.onlineEnded(online.ended);
         }
