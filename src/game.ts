@@ -25,8 +25,9 @@ import { Sfx } from './audio/sfx';
 import type { WorldSnapshot } from './sim/snapshot';
 import { SaveSlots } from './save/slots';
 import { SaveDialog } from './ui/saveDialog';
+import { HelpPanel, keyLabelFrom } from './ui/helpPanel';
 import type { GameEvent } from './sim/world';
-import { type Action, isTyping, loadKeyMap } from './input/keybindings';
+import { isTyping, loadKeyMap } from './input/keybindings';
 import { CornerMarker, TerrainPicker } from './input/terrainPicker';
 import { KeyboardCamera } from './input/keyboardCamera';
 
@@ -100,6 +101,9 @@ export class Game {
     private readonly minimap: Minimap;
     private readonly sfx = new Sfx();
     private readonly saveDialog: SaveDialog;
+    private readonly help: HelpPanel;
+    /** Whether the game was paused before the help opened, so closing it restores that. */
+    private pausedBeforeHelp = false;
 
     private press: { x: number; y: number; button: number } | null = null;
     /** Where the mouse is over the map, or null. */
@@ -195,6 +199,7 @@ export class Game {
             faster: () => this.changeSpeed(1),
             toggleMute: () => this.toggleMute(),
             openSave: () => this.saveDialog.open(),
+            openHelp: () => this.openHelp(),
         });
         this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
@@ -218,11 +223,13 @@ export class Game {
         this.minimap = new Minimap(mapSize, (tx, ty) => this.focusOn(tx, ty), this.ui);
         this.saveDialog = new SaveDialog((slot) => this.save(slot), new SaveSlots(), this.ui);
         const keyMap = loadKeyMap();
-        const keyLabel = (action: Action): string => {
-            const code = [...keyMap].find(([, a]) => a === action)?.[0] ?? '';
-            return code.replace(/^Digit|^Key/, '').replace('Escape', 'Esc') || '—';
-        };
+        const keyLabel = keyLabelFrom(keyMap);
         this.powerBar = new PowerBar((tool) => this.selectTool(tool), keyLabel, this.ui);
+        // How to play: the game pauses while it is open, and goes back to how it was on close.
+        this.help = new HelpPanel(keyLabel, this.ui, {
+            signal: this.listeners.signal,
+            onClose: () => this.setPaused(this.pausedBeforeHelp),
+        });
 
         // --- Input ---------------------------------------------------------------
         this.picker = new TerrainPicker(this.camera, canvas, this.terrain.mesh, world.heightmap);
@@ -249,6 +256,11 @@ export class Game {
             else if (action === 'faster') this.changeSpeed(1);
             else if (action === 'mute') this.toggleMute();
             else if (action === 'command') this.sendCommand('key', this.cursor);
+            else if (action === 'help') {
+                e.preventDefault(); // F1 would open the browser's own help
+                if (this.help.isOpen) this.help.close();
+                else this.openHelp();
+            }
             const tool = action ? toolForAction(action) : null;
             if (tool) this.selectTool(tool);
         }, { signal });
@@ -437,8 +449,20 @@ export class Game {
 
     /** Pause or resume the simulation (the camera and UI keep working). */
     private togglePause(): void {
-        this.simLoop.paused = !this.simLoop.paused;
+        this.setPaused(!this.simLoop.paused);
+    }
+
+    private setPaused(paused: boolean): void {
+        this.simLoop.paused = paused;
         this.hud.showSpeed(this.simLoop.speed, this.simLoop.paused);
+    }
+
+    /** Show how to play, pausing the game until it is closed. */
+    private openHelp(): void {
+        if (this.help.isOpen) return;
+        this.pausedBeforeHelp = this.simLoop.paused;
+        this.setPaused(true);
+        this.help.open();
     }
 
     /** Step the game speed up or down through SPEEDS. */

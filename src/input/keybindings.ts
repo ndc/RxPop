@@ -20,6 +20,7 @@ export const ACTIONS = [
     'toolShape', 'toolBeacon', 'toolEarthquake', 'toolSwamp', 'toolFlood',
     'pause', 'slower', 'faster', 'mute',
     'command',
+    'help',
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
@@ -45,6 +46,7 @@ export const DEFAULT_BINDINGS: Bindings = {
     faster: ['BracketRight'],
     mute: ['KeyM'],
     command: ['KeyC'],
+    help: ['Slash', 'F1'],
 };
 
 export const STORAGE_KEY = 'keybindings';
