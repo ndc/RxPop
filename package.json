@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "playtest": "vitest run --mode playtest src/scripts/ladder.test.ts"
+    "playtest": "vitest run --mode playtest src/scripts/ladder.test.ts",
+    "bench": "vitest run --mode bench src/bench/mapSize.test.ts --reporter=verbose"
   },
   "dependencies": {
     "rxjs": "^7.8.2",

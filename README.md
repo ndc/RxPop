@@ -3,7 +3,7 @@
 A small god game in the browser. You shape the land of an island so your people
 can settle and grow, spend the mana they give you on divine powers, and try to
 outlast a rival god doing the same. Every god, yours included, can also be played
-by a JavaScript script (see [SCRIPTING.md](SCRIPTING.md)).
+by a JavaScript script (see [Scripting](docs/scripting.md)).
 
 ## Running it
 
@@ -111,4 +111,4 @@ same place on any layout. You can rebind them; see
 You can hand your tribe, or the rival, to a script. Open the **⟨/⟩ Script**
 panel in a game, or choose *Your script plays from the start* / *Custom script…*
 on the menu. **Shift+click** (or **C** over a tile) sends a command to your
-running script. The full guide is in [SCRIPTING.md](SCRIPTING.md).
+running script. The full guide is in [Scripting](docs/scripting.md).

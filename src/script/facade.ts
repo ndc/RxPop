@@ -2,7 +2,7 @@ import type { GodApi } from './godApi';
 
 /**
  * The `god` a script sees: a frozen plain object with only the documented
- * members (see SCRIPTING.md), each forwarding to the real GodApi.
+ * members (see docs/scripting.md), each forwarding to the real GodApi.
  *
  * Scripts never get the GodApi itself: its fields (the World it plays in) are
  * private only to TypeScript, and its host-side methods (`dispatch`,

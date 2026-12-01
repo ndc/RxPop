@@ -5,7 +5,7 @@ JavaScript script. Open the **⟨/⟩ Script** panel under the HUD, write or edi
 script, and press **Run**. Your script plays your tribe alongside your mouse
 and keyboard, and it spends the same mana.
 
-The panel opens with [`src/scripts/builder.js`](src/scripts/builder.js), the
+The panel opens with [`src/scripts/builder.js`](../src/scripts/builder.js), the
 rival's complete brain. Reading it is the quickest way to learn the API.
 
 ## The two names in scope
@@ -126,7 +126,7 @@ when the action was refused.
 ## Example: a defender (RxJS)
 
 When one of your buildings is attacked, plant your beacon on it so your people
-rally there. This is [`src/scripts/examples/defender.js`](src/scripts/examples/defender.js):
+rally there. This is [`src/scripts/examples/defender.js`](../src/scripts/examples/defender.js):
 
 ```js
 const { fromEvent, filter } = rx;
@@ -153,7 +153,7 @@ fromEvent(god, 'buildingAttacked')
 ## Example: a gardener (plain JavaScript)
 
 Every 2 seconds, make the cheapest edit that helps your smallest building grow.
-This is [`src/scripts/examples/gardener.js`](src/scripts/examples/gardener.js):
+This is [`src/scripts/examples/gardener.js`](../src/scripts/examples/gardener.js):
 
 ```js
 const EVERY = 20;   // ticks between edits
@@ -178,21 +178,21 @@ god.on('tick', ({ tick }) => {
 ```
 
 All the examples are run by the test suite
-([`examples.test.ts`](src/scripts/examples/examples.test.ts)), so they stay in
+([`examples.test.ts`](../src/scripts/examples/examples.test.ts)), so they stay in
 step with the API.
 
 ## Example: a raider (orders)
 
 Walkers raid enemy buildings within 12 tiles by themselves. This script sends a
 strong walker against a weaker building wherever it is. See
-[`src/scripts/examples/raider.js`](src/scripts/examples/raider.js); it is
+[`src/scripts/examples/raider.js`](../src/scripts/examples/raider.js); it is
 tested with the other examples.
 
 ## Example: a commander (your commands)
 
 Shift+click sends your strongest free walker to a tile, Shift+right-click calls
 every order off, and **C** switches between raiding far and holding back. See
-[`src/scripts/examples/commander.js`](src/scripts/examples/commander.js).
+[`src/scripts/examples/commander.js`](../src/scripts/examples/commander.js).
 
 ## The computer rival
 
@@ -202,18 +202,18 @@ does most. Each is an ordinary god script you can read and copy:
 
 | Rival | Script | How it plays |
 |---|---|---|
-| Hermit | [`hermit.js`](src/scripts/hermit.js) | Small edits every 3 s from a large reserve. No powers. It tells its people to wait long and raid only close by (`setPolicy`). |
-| Builder | [`builder.js`](src/scripts/builder.js) | The default. It grows its towns, rallies to buildings under attack with the beacon, and now and then strikes your best building with an earthquake or masses its people at the front. |
-| Raider | [`raider.js`](src/scripts/raider.js) | The builder, thinking faster. Its people raid sooner and further, and when it has mana to spare it sends its strongest homeless walker against the nearest building of yours it can beat (`god.order`), like a bigger [raider example](src/scripts/examples/raider.js). |
-| Strangler | [`strangler.js`](src/scripts/strangler.js) | The raider, faster still. Its people raid all out once it outnumbers you. When it can't afford an earthquake, it swamps the land around your best building. |
+| Hermit | [`hermit.js`](../src/scripts/hermit.js) | Small edits every 3 s from a large reserve. No powers. It tells its people to wait long and raid only close by (`setPolicy`). |
+| Builder | [`builder.js`](../src/scripts/builder.js) | The default. It grows its towns, rallies to buildings under attack with the beacon, and now and then strikes your best building with an earthquake or masses its people at the front. |
+| Raider | [`raider.js`](../src/scripts/raider.js) | The builder, thinking faster. Its people raid sooner and further, and when it has mana to spare it sends its strongest homeless walker against the nearest building of yours it can beat (`god.order`), like a bigger [raider example](../src/scripts/examples/raider.js). |
+| Strangler | [`strangler.js`](../src/scripts/strangler.js) | The raider, faster still. Its people raid all out once it outnumbers you. When it can't afford an earthquake, it swamps the land around your best building. |
 
 The settings at the top of each script change how it plays: how often it
 thinks and how much it spends (`THINK_EVERY`, `MANA_RESERVE`, `MAX_COST`, the
 weights, `LOOK_AT`), how it uses powers (`POWER_USE`, `AGGRESSION`), and, for
 the raider and strangler, its orders and policies. A new persona is a new script
-plus an entry in `PERSONAS` in [`src/scripts/index.ts`](src/scripts/index.ts).
+plus an entry in `PERSONAS` in [`src/scripts/index.ts`](../src/scripts/index.ts).
 Every persona must pass the checks in
-[`personas.test.ts`](src/scripts/personas.test.ts): it keeps running, grows
+[`personas.test.ts`](../src/scripts/personas.test.ts): it keeps running, grows
 its settlement, keeps its mana reserve, and never damages a building by
 shaping the land.
 
