@@ -1,0 +1,29 @@
+# The RxPop online game server, run by systemd. See docs/online.md.
+# Install: sudo cp deploy/rxpop.service /etc/systemd/system/ && sudo systemctl enable --now rxpop
+
+[Unit]
+Description=RxPop online game server
+After=network.target
+
+[Service]
+Type=simple
+User=rxpop
+Group=rxpop
+WorkingDirectory=/opt/rxpop
+# Only nginx talks to it, so it listens on this machine alone.
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node dist-server/main.js
+Restart=on-failure
+RestartSec=2
+
+# It needs no files or privileges of its own.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target
