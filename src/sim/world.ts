@@ -53,7 +53,7 @@ export class World {
     readonly buildings: Building[] = [];
     /** Number of ticks run so far. */
     tick = 0;
-    /** One entry per tribe, indexed by TribeId. Tribe 0 is the human player. */
+    /** One entry per tribe, indexed by TribeId. In a single-player game tribe 0 (PLAYER) is the human. */
     readonly tribes: TribeState[];
     /** What happened during the last `step()`; cleared at the start of each step. */
     readonly events: GameEvent[] = [];
@@ -252,7 +252,7 @@ export class World {
         this.pendingCommands.push({ tribe, command });
     }
 
-    /** The human player's mana (shortcut for `tribes[PLAYER].mana`). */
+    /** Tribe 0's mana (shortcut for `tribes[PLAYER].mana`, for tests and single player). */
     get mana(): number { return this.tribes[PLAYER].mana; }
     set mana(value: number) { this.tribes[PLAYER].mana = value; }
 

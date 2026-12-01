@@ -4,7 +4,7 @@ import { RAID_AFTER_TICKS, RAID_RANGE } from './combat';
 /** Index of a tribe in `World.tribes`. */
 export type TribeId = number;
 
-/** The human player's tribe. */
+/** The human player's tribe in a single-player game (an online game may give you another). */
 export const PLAYER: TribeId = 0;
 /** The first computer-controlled rival. */
 export const RIVAL: TribeId = 1;

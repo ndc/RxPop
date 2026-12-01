@@ -36,8 +36,11 @@ export class Hud {
     private readonly pauseButton: HTMLElement;
     private readonly muteButton: HTMLElement;
 
-    /** @param caption a small line at the bottom, e.g. the seed and map size */
-    constructor(parent: HTMLElement = document.body, caption = '', controls?: SpeedControls) {
+    /**
+     * @param caption a small line at the bottom, e.g. the seed and map size
+     * @param you the tribe whose numbers are shown as yours; every other tribe is a rival
+     */
+    constructor(parent: HTMLElement = document.body, caption = '', controls?: SpeedControls, private readonly you: TribeId = PLAYER) {
         this.root = document.createElement('div');
         this.root.className = 'hud';
         this.root.innerHTML = `
@@ -90,16 +93,17 @@ export class Hud {
         if (now - this.lastRefresh < REFRESH_MS) return;
         this.lastRefresh = now;
 
-        this.population.textContent = String(world.populationOf(PLAYER));
-        this.buildings.textContent = String(world.buildings.filter((b) => b.tribe === PLAYER).length);
-        this.walkers.textContent = String(world.walkers.filter((w) => w.tribe === PLAYER).length);
+        const you = this.you;
+        this.population.textContent = String(world.populationOf(you));
+        this.buildings.textContent = String(world.buildings.filter((b) => b.tribe === you).length);
+        this.walkers.textContent = String(world.walkers.filter((w) => w.tribe === you).length);
 
-        const mana = world.tribes[PLAYER].mana;
+        const mana = world.tribes[you].mana;
         this.manaFill.style.width = `${(mana / MAX_MANA) * 100}%`;
         this.manaText.textContent = `Mana ${Math.floor(mana)} / ${MAX_MANA}`;
 
         for (const tribe of world.tribes) {
-            if (tribe.id === PLAYER) continue;
+            if (tribe.id === you) continue;
             this.rivalRow(tribe.id).innerHTML =
                 `<span><i style="background:${tribeCss(tribe.id)}"></i>Rival</span>` +
                 `<b>${world.populationOf(tribe.id)} people · ${Math.floor(tribe.mana)} mana</b>`;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MAP_KIND_LABELS, type MapKind, generateMap } from './sim/mapgen';
 import { type Outcome, World } from './sim/world';
-import { type Controller, PLAYER, RIVAL } from './sim/tribe';
+import { type Controller, PLAYER, RIVAL, type TribeId } from './sim/tribe';
 import { findStartPositions } from './sim/startPositions';
 import { FixedStepLoop } from './sim/gameLoop';
 import { terraformCost } from './sim/mana';
@@ -51,6 +51,8 @@ export interface GameOptions {
     onPlayAgain: () => void;
     /** Carry on a saved game instead of starting a new island (scripts restart). */
     snapshot?: WorldSnapshot;
+    /** The tribe you play; PLAYER (tribe 0) unless an online game gave you another. */
+    localTribe?: TribeId;
 }
 
 const STARTING_WALKERS = 10;
@@ -91,7 +93,11 @@ export class Game {
     private readonly terrain: TerrainMesh;
     private readonly walkerView = new WalkerView();
     private readonly buildingView = new BuildingView();
-    private readonly effects = new EffectsView();
+    private readonly effects: EffectsView;
+    /** Your tribe: the one this screen plays and shows as yours (tribe 0 unless an online game says otherwise). */
+    private readonly you: TribeId;
+    /** The tribe whose script the rival panel shows. */
+    private readonly rival: TribeId;
     private readonly beaconView = new BeaconView();
     private readonly picker: TerrainPicker;
     private readonly marker: CornerMarker;
@@ -138,6 +144,10 @@ export class Game {
         const tribes: Controller[] = [playerController(options), rivalController(options)];
         this.world = options.snapshot ? World.fromSnapshot(options.snapshot) : new World(generateMap(mapKind, mapSize, seed), seed, tribes);
         const world = this.world;
+        this.you = options.localTribe ?? PLAYER;
+        if (!world.tribes[this.you]) throw new RangeError(`no tribe ${this.you}`);
+        this.rival = world.tribes.find((t) => t.id !== this.you)?.id ?? RIVAL;
+        this.effects = new EffectsView(this.you);
         this.terrain = new TerrainMesh(world.heightmap);
         this.scene.add(this.terrain.mesh, createWater(mapSize, SEABED_COLOUR));
         this.scene.add(this.walkerView.object, this.buildingView.object, this.effects.object, this.beaconView.object);
@@ -153,9 +163,9 @@ export class Game {
             const [playerStart, rivalStart] = starts;
             world.spawnWalkersNear(STARTING_WALKERS, PLAYER, playerStart.tx, playerStart.ty);
             world.spawnWalkersNear(STARTING_WALKERS, RIVAL, rivalStart.tx, rivalStart.ty);
-            home = playerStart;
+            home = this.you === RIVAL ? rivalStart : playerStart;
         } else {
-            const mine = world.buildings.find((b) => b.tribe === PLAYER) ?? world.walkers.find((w) => w.tribe === PLAYER);
+            const mine = world.buildings.find((b) => b.tribe === this.you) ?? world.walkers.find((w) => w.tribe === this.you);
             if (mine) home = 'tx' in mine ? { tx: mine.tx, ty: mine.ty } : { tx: mine.tileX, ty: mine.tileY };
         }
 
@@ -171,10 +181,10 @@ export class Game {
                 devPerf?.tickDone(performance.now() - started);
                 if (this.disposed) return;
                 this.effects.addEvents(world);
-                this.minimap.addEvents(world.events, performance.now());
+                this.minimap.addEvents(world.events, performance.now(), this.you);
                 this.playSounds(world.events);
                 this.commandFeedback(world.appliedCommands);
-                for (const alert of alertsFor(world.events, PLAYER)) this.alertFeed.push(alert, performance.now());
+                for (const alert of alertsFor(world.events, this.you)) this.alertFeed.push(alert, performance.now());
             });
         });
 
@@ -200,7 +210,7 @@ export class Game {
         const leftColumn = document.createElement('div');
         leftColumn.className = 'left-column';
         this.ui.appendChild(leftColumn);
-        const scripted = world.tribes[PLAYER].controller.kind === 'script' ? ' · you: script' : '';
+        const scripted = world.tribes[this.you].controller.kind === 'script' ? ' · you: script' : '';
         this.hud = new Hud(leftColumn, `${MAP_KIND_LABELS[mapKind]} ${mapSize}×${mapSize} · seed ${seed} · rival: ${options.rivalPersona}${scripted}`, {
             togglePause: () => this.togglePause(),
             slower: () => this.changeSpeed(-1),
@@ -208,19 +218,19 @@ export class Game {
             toggleMute: () => this.toggleMute(),
             openSave: () => this.saveDialog.open(),
             openHelp: () => this.openHelp(),
-        });
+        }, this.you);
         this.hud.showMuted(this.sfx.muted);
         this.alertFeed = new AlertFeed((tx, ty) => this.focusOn(tx, ty), this.ui);
         // You can script your own god too; the panel starts with the builder as an example.
         // If your script plays from the start, the panel shows the script it is playing.
-        this.scriptPanel = new ScriptPanel(world.god(PLAYER), this.scripts.forTribe(PLAYER), PERSONA_SCRIPTS.builder, leftColumn, {
-            initialSource: controllerSource(world.tribes[PLAYER].controller) ?? undefined,
+        this.scriptPanel = new ScriptPanel(world.god(this.you), this.scripts.forTribe(this.you), PERSONA_SCRIPTS.builder, leftColumn, {
+            initialSource: controllerSource(world.tribes[this.you].controller) ?? undefined,
             onOpen: () => this.rivalPanel.collapse(),
         });
         // The rival's script, its log, and Stop / Restart: watch it think, or change how it plays.
         // An edit lasts for this session; a saved game keeps the script the rival started with.
-        const rivalSource = controllerSource(world.tribes[RIVAL].controller) ?? '';
-        this.rivalPanel = new ScriptPanel(world.god(RIVAL), this.scripts.forTribe(RIVAL), rivalSource, leftColumn, {
+        const rivalSource = controllerSource(world.tribes[this.rival].controller) ?? '';
+        this.rivalPanel = new ScriptPanel(world.god(this.rival), this.scripts.forTribe(this.rival), rivalSource, leftColumn, {
             toggleLabel: '⟨/⟩ Rival',
             title: 'The rival\'s script',
             storageKey: null,
@@ -332,8 +342,8 @@ export class Game {
             this.simLoop.advance(elapsed); // has its own cap on catch-up ticks
             const outcome = world.outcome();
             if (outcome.over) {
-                this.gameOver.show(outcome, outcome.winner === null ? 0 : world.populationOf(outcome.winner));
-                if (outcome.winner === PLAYER) this.sfx.victory();
+                this.gameOver.show(outcome, outcome.winner === null ? 0 : world.populationOf(outcome.winner), this.you);
+                if (outcome.winner === this.you) this.sfx.victory();
                 else this.sfx.defeat();
             }
         }
@@ -348,7 +358,7 @@ export class Game {
         this.walkerView.update(world, this.simLoop.alpha);
         this.buildingView.update(world);
         this.hud.update(world, now);
-        this.powerBar.updateAffordable(world.mana);
+        this.powerBar.updateAffordable(world.tribes[this.you].mana);
         this.beaconView.update(world, now / 1000);
         this.effects.update(Math.min(elapsed, 0.1));
         this.alertFeed.update(now);
@@ -389,7 +399,7 @@ export class Game {
             const tile = e.button === 0 ? this.picker.pickTile(e.clientX, e.clientY) : null;
             if (!tile) return;
             // Refuse a cast you can't afford now, keeping the power selected so you can try again.
-            if (world.tribes[PLAYER].mana < POWER_COSTS[tool]) {
+            if (world.tribes[this.you].mana < POWER_COSTS[tool]) {
                 this.hud.flashNotEnoughMana();
                 this.sfx.denied();
                 return;
@@ -415,11 +425,11 @@ export class Game {
     private submit(command: PlayerCommand): void {
         const world = this.world;
         if (!this.simLoop.paused) {
-            world.queueCommand(PLAYER, command);
+            world.queueCommand(this.you, command);
             return;
         }
         const eventsBefore = world.events.length;
-        const applied = applyCommand(world, PLAYER, command);
+        const applied = applyCommand(world, this.you, command);
         for (const event of world.events.slice(eventsBefore)) {
             if (event.kind === 'power') {
                 this.effects.add(world, event);
@@ -432,7 +442,7 @@ export class Game {
     /** Sounds and warnings for your own commands, once they have been applied. */
     private commandFeedback(applied: readonly AppliedCommand[]): void {
         for (const a of applied) {
-            if (a.tribe !== PLAYER) continue;
+            if (a.tribe !== this.you) continue;
             const kind = a.command.kind;
             if ((kind === 'raise' || kind === 'lower') && a.ok && a.cost > 0) this.sfx.shape(kind === 'raise');
             if (!a.ok && a.reason === 'mana') {
@@ -447,7 +457,7 @@ export class Game {
         const tile = at ? this.picker.pickTile(at.x, at.y) : null;
         if (!tile) return;
         this.submit({ kind: 'command', name, tx: tile.x, ty: tile.y });
-        const heard = this.scripts.state(PLAYER) === 'running';
+        const heard = this.scripts.state(this.you) === 'running';
         const text = heard ? `Command "${name}" sent to your script` : `Command "${name}": no script is running to hear it`;
         this.alertFeed.push({ key: `command:${name}`, tone: 'info', text, tx: tile.x, ty: tile.y }, performance.now());
     }
@@ -463,7 +473,7 @@ export class Game {
         this.marker.show(map, corner, {
             raise: terraformCost(map, corner.x, corner.y, 'raise'),
             lower: terraformCost(map, corner.x, corner.y, 'lower'),
-            mana: this.world.mana,
+            mana: this.world.tribes[this.you].mana,
         }, this.cursor);
     }
 
@@ -473,10 +483,10 @@ export class Game {
             if (e.kind === 'fight') this.sfx.fight();
             else if (e.kind === 'power') this.sfx.power(e.power);
             else if (e.kind === 'raid') {
-                if (e.defender === PLAYER) {
+                if (e.defender === this.you) {
                     if (e.result === 'repelled') this.sfx.attacked();
                     else this.sfx.lost();
-                } else if (e.attacker === PLAYER && e.result === 'captured') {
+                } else if (e.attacker === this.you && e.result === 'captured') {
                     this.sfx.captured();
                 }
             }
