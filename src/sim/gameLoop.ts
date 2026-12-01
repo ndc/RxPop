@@ -23,6 +23,9 @@ export class FixedStepLoop {
      *                          (sandboxed scripts still answering), no further
      *                          tick starts until it settles: the game waits
      *                          rather than running ahead of its scripts.
+     *                          If it returns false, there was no tick to run
+     *                          yet (an online game waiting for its server):
+     *                          the loop holds at the end of the last tick.
      * @param tickSeconds       length of one tick (default 0.1 s = 10 ticks/s)
      * @param maxStepsPerFrame  cap on ticks per frame; extra time is dropped so a
      *                          stalled tab slows the game down instead of freezing
@@ -41,6 +44,10 @@ export class FixedStepLoop {
         let ticks = 0;
         while (!this.waiting && this.accumulator >= this.tickSeconds && ticks < this.maxStepsPerFrame) {
             const result = this.step();
+            if (result === false) {
+                this.accumulator = this.tickSeconds; // alpha stays at 1 until a tick comes
+                break;
+            }
             this.accumulator -= this.tickSeconds;
             ticks++;
             if (result instanceof Promise) {

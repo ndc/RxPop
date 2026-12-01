@@ -7,7 +7,7 @@ import {
     MANA_PER_PERSON_PER_TICK, MAX_MANA,
     type TerraformAction, type TerraformResult, applyTerraform, terraformCost,
 } from './mana';
-import { type Controller, PLAYER, type TribeId, TribeState, applyPolicy } from './tribe';
+import { type Controller, DEFAULT_POLICY, PLAYER, type TribeId, TribeState, applyPolicy } from './tribe';
 import { type CastResult, POWER_COSTS, type PowerKind, SWAMP_RADIUS, earthquake, pullToBeacons } from './powers';
 import { GodApi } from '../script/godApi';
 import { type AppliedCommand, type PlayerCommand, type TribeCommand, applyCommand } from './playerCommands';
@@ -113,24 +113,50 @@ export class World {
         const world = new World(
             Heightmap.fromArray(s.size, s.maxHeight, s.heights), 0, s.tribes.map((t) => t.controller),
         );
-        world.tick = s.tick;
-        world.rng.state = s.random;
-        world.nextWalkerId = s.nextWalkerId;
-        world.nextBuildingId = s.nextBuildingId;
+        world.restore(s);
+        return world;
+    }
+
+    /**
+     * Make this world exactly the one `snapshot()` was taken from, in place, so
+     * views drawing it carry on (an online game resyncing with its server). The
+     * snapshot must have this world's map size and number of tribes; tribe
+     * controllers stay as they are. Queued commands and this tick's events are dropped.
+     */
+    restore(s: WorldSnapshot): void {
+        const map = this.heightmap;
+        if (s.size !== map.size || s.maxHeight !== map.maxHeight || s.tribes.length !== this.tribes.length) {
+            throw new RangeError('the snapshot is of a different world');
+        }
+        map.load(s.heights);
+        this.tick = s.tick;
+        this.rng.state = s.random;
+        this.nextWalkerId = s.nextWalkerId;
+        this.nextBuildingId = s.nextBuildingId;
         s.tribes.forEach((t, i) => {
-            world.tribes[i].mana = t.mana;
-            world.tribes[i].beacon = t.beacon ? { ...t.beacon } : null;
-            if (t.policy) world.tribes[i].policy = applyPolicy(world.tribes[i].policy, t.policy).policy;
+            const tribe = this.tribes[i];
+            tribe.mana = t.mana;
+            tribe.beacon = t.beacon ? { ...t.beacon } : null;
+            tribe.policy = t.policy ? applyPolicy(DEFAULT_POLICY, t.policy).policy : { ...DEFAULT_POLICY };
         });
-        for (const w of s.walkers) world.walkers.push(Walker.fromSnapshot(w));
+        this.walkers.length = 0;
+        for (const w of s.walkers) this.walkers.push(Walker.fromSnapshot(w));
+        this.buildings.length = 0;
+        this.claims.fill(0);
         for (const b of s.buildings) {
             const building = Building.fromSnapshot(b);
-            world.buildings.push(building);
-            world.setClaim(building, building.id);
+            this.buildings.push(building);
+            this.setClaim(building, building.id);
         }
-        for (const [i, corners] of s.swamps) world.swamps.set(i, [...corners]);
-        world.godBacklog.push(...s.pendingGodEvents);
-        return world;
+        this.swamps.clear();
+        for (const [i, corners] of s.swamps) this.swamps.set(i, [...corners]);
+        this.swampChanges++;
+        this.events.length = 0;
+        this.dispatchedUpTo = 0;
+        this.godBacklog.length = 0;
+        this.godBacklog.push(...s.pendingGodEvents);
+        this.pendingCommands.length = 0;
+        this.appliedCommands.length = 0;
     }
 
     /**

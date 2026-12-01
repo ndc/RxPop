@@ -109,3 +109,23 @@ describe('FixedStepLoop speed and pause', () => {
         expect(ticks()).toBe(1);
     });
 });
+
+describe('FixedStepLoop with nothing to run yet', () => {
+    it('holds at the end of the last tick until the step has a tick to run', () => {
+        let available = 0;
+        let ran = 0;
+        const loop = new FixedStepLoop(() => {
+            if (available === 0) return false;
+            available--;
+            ran++;
+            return undefined;
+        });
+        expect(loop.advance(0.35)).toBe(0);
+        expect(loop.alpha).toBe(1);
+        available = 2;
+        expect(loop.advance(0.1)).toBe(2); // the held tick, then the one just due
+        expect(ran).toBe(2);
+        expect(loop.advance(0.1)).toBe(0); // none left: hold again
+        expect(loop.alpha).toBe(1);
+    });
+});

@@ -31,13 +31,19 @@ export class GameOverScreen {
             : won
                 ? `Your people rule the island: ${survivors} strong.`
                 : 'Your people are gone.';
+        this.showMessage(title, detail, won);
+    }
 
+    /** Show a card with any title and line, e.g. when an online opponent leaves. Plain text only. */
+    showMessage(title: string, detail: string, won: boolean): void {
         this.root.innerHTML = `
             <div class="game-over-card ${won ? 'won' : 'lost'}">
-                <h1>${title}</h1>
-                <p>${detail}</p>
+                <h1></h1>
+                <p></p>
                 <button type="button">Play again</button>
             </div>`;
+        this.root.querySelector('h1')!.textContent = title;
+        this.root.querySelector('p')!.textContent = detail;
         this.root.querySelector('button')!.addEventListener('click', () => this.onRestart());
         this.root.hidden = false;
         this.root.querySelector('button')!.focus();
