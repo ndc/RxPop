@@ -11,6 +11,7 @@ export interface SpeedControls {
     togglePause: () => void;
     toggleMute: () => void;
     openSave: () => void;
+    openHelp: () => void;
     slower: () => void;
     faster: () => void;
 }
@@ -55,6 +56,7 @@ export class Hud {
                 <button type="button" data-id="faster" title="Faster (])">+</button>
                 <button type="button" data-id="mute" class="hud-mute" title="Sound on (M)">🔊</button>
                 <button type="button" data-id="save" title="Save game">💾</button>
+                <button type="button" data-id="help" title="How to play (?)">❔</button>
             </div>
             <div class="hud-caption" data-id="caption"></div>`;
         parent.appendChild(this.root);
@@ -77,6 +79,7 @@ export class Hud {
             find('faster').addEventListener('click', controls.faster);
             this.muteButton.addEventListener('click', controls.toggleMute);
             find('save').addEventListener('click', controls.openSave);
+            find('help').addEventListener('click', controls.openHelp);
         } else {
             find('speedRow').hidden = true;
         }

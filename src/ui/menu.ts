@@ -3,6 +3,8 @@ import type { Controller } from '../sim/tribe';
 import type { Persona } from '../scripts';
 import { MAP_KINDS, MAP_KIND_LABELS, type MapKind, isMapKind } from '../sim/mapKinds';
 import { SCRIPT_STORAGE_KEY } from './scriptPanel';
+import { HelpPanel, hasSeenHelp, keyLabelFrom } from './helpPanel';
+import { loadKeyMap } from '../input/keybindings';
 
 /** What the player picked on the start menu. */
 export interface MenuChoice {
@@ -118,6 +120,7 @@ export class StartMenu {
     private readonly rivalScript: HTMLTextAreaElement;
     private readonly player: HTMLSelectElement;
     private readonly example: string;
+    private readonly help: HelpPanel;
 
     constructor(
         /** Built-in rivals, and the one picked at the start. */
@@ -136,6 +139,7 @@ export class StartMenu {
             <form class="menu-card">
                 <h1>RxPop</h1>
                 <p class="menu-tagline">Shape the land. Grow your people. Outlast the rival god.</p>
+                <button type="button" class="menu-help" data-id="help">❔ How to play</button>
                 <label>Island
                     <select data-id="size">
                         ${MAP_SIZES.map((s) => `<option value="${s.size}">${s.label} (${s.size}×${s.size})</option>`).join('')}
@@ -178,6 +182,7 @@ export class StartMenu {
                 <div class="menu-saves" data-id="saves"></div>
             </form>`;
         parent.appendChild(this.root);
+        this.help = new HelpPanel(keyLabelFrom(loadKeyMap()), parent);
 
         const find = <T extends HTMLElement>(id: string): T => this.root.querySelector(`[data-id="${id}"]`) as T;
         this.size = find<HTMLSelectElement>('size');
@@ -197,6 +202,7 @@ export class StartMenu {
         this.persona.addEventListener('change', () => { scriptBox.hidden = this.persona.value !== CUSTOM_RIVAL; });
         this.size.value = '48';
         this.seed.value = String(randomSeed());
+        find('help').addEventListener('click', () => this.help.open());
         find('reroll').addEventListener('click', () => { this.seed.value = String(randomSeed()); });
         this.root.querySelector('form')!.addEventListener('submit', (e) => {
             e.preventDefault();
@@ -208,10 +214,12 @@ export class StartMenu {
         this.renderSaves();
         this.root.hidden = false;
         (this.root.querySelector('.menu-start') as HTMLButtonElement).focus();
+        if (!hasSeenHelp()) this.help.open(); // first visit: show how to play
     }
 
     hide(): void {
         this.root.hidden = true;
+        this.help.close();
     }
 
     /** A short message under Start, e.g. "Loading…"; empty to clear. Start is disabled while it shows. */
