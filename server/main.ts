@@ -7,6 +7,7 @@ import {
 } from '../src/net/protocol';
 import type { TribeId } from '../src/sim/tribe';
 import { Room, parseSettings } from './room';
+import { originChecker } from './origins';
 
 /**
  * The online game server: a WebSocket endpoint at WS_PATH that hosts rooms of
@@ -17,6 +18,8 @@ import { Room, parseSettings } from './room';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '127.0.0.1';
+/** Pages allowed to connect (see originChecker); unset allows any. */
+const isAllowedOrigin = originChecker(process.env.ALLOWED_ORIGINS);
 /** Seconds per tick, as in the browser (gameLoop.ts). */
 const TICK_MS = 100;
 /** Most ticks run at once to catch up after the process stalled. */
@@ -61,7 +64,13 @@ const http = createServer((request, response) => {
     response.end(body);
 });
 
-const wss = new WebSocketServer({ server: http, path: WS_PATH, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
+const wss = new WebSocketServer({
+    server: http,
+    path: WS_PATH,
+    maxPayload: MAX_CLIENT_MESSAGE_BYTES,
+    // Browsers say which page is connecting; turn away pages that aren't the game's.
+    verifyClient: ({ origin }: { origin?: string }) => isAllowedOrigin(origin),
+});
 const alive = new WeakSet<WebSocket>();
 
 wss.on('connection', (socket) => {
@@ -145,5 +154,6 @@ setInterval(() => {
 }, HEARTBEAT_MS);
 
 http.listen(PORT, HOST, () => {
-    console.log(`RxPop game server on ws://${HOST}:${PORT}${WS_PATH}`);
+    const origins = process.env.ALLOWED_ORIGINS?.trim() ? `pages from ${process.env.ALLOWED_ORIGINS}` : 'pages from any site';
+    console.log(`RxPop game server on ws://${HOST}:${PORT}${WS_PATH}, for ${origins}`);
 });
