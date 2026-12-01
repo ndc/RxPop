@@ -7,6 +7,7 @@ import type * as THREE from 'three';
 import { DEFAULT_PERSONA, PERSONAS, PERSONA_SCRIPTS } from './scripts';
 import { SaveSlots } from './save/slots';
 import { StartMenu } from './ui/menu';
+import { OnlineSession, serverUrl } from './net/session';
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
 const engine = import('./game');
@@ -26,6 +27,53 @@ const menu = new StartMenu(
     },
     slots,
 );
+
+// Online games: host a room or join one by its code, wait on the menu for the
+// other player, then play. The game server sits next to the page (see deploy/).
+let waiting: OnlineSession | null = null;
+menu.enableOnline({
+    host: (settings) => goOnline((session) => session.host(settings)),
+    join: (code) => goOnline((session) => session.join(code)),
+    cancel: () => {
+        waiting?.close();
+        waiting = null;
+        menu.setOnlineStatus('', false);
+    },
+});
+
+function goOnline(begin: (session: OnlineSession) => void): void {
+    waiting?.close();
+    const session = OnlineSession.connect(serverUrl(location.href));
+    waiting = session;
+    menu.setOnlineStatus('Connecting…', true);
+    session.listener = {
+        room: (code, tribe) => {
+            if (tribe === 0) menu.setOnlineStatus('Tell your friend this code. The game starts when they join:', true, code);
+            else menu.setOnlineStatus('Joined. Starting…', true);
+        },
+        start: (settings, snapshot) => {
+            waiting = null;
+            menu.setOnlineStatus('', false);
+            void startGame({
+                ...settings,
+                rivalPersona: 'online',
+                snapshot,
+                localTribe: session.tribe ?? 0,
+                online: session,
+                onPlayAgain: backToMenu,
+            });
+        },
+        end: (why) => {
+            if (waiting !== session) return;
+            waiting = null;
+            const text = why.kind === 'error' ? `Couldn't start: ${why.reason}.`
+                : why.kind === 'left' ? 'The other player left.'
+                    : 'Couldn\'t reach the game server.';
+            menu.setOnlineStatus(text, false);
+        },
+    };
+    begin(session);
+}
 
 async function startGame(options: GameOptions): Promise<void> {
     menu.setStatus('Loading…');

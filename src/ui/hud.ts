@@ -88,6 +88,13 @@ export class Hud {
         }
     }
 
+    /** Remove pause, speed and save, which an online game can't offer; mute and help stay. */
+    hideClockControls(): void {
+        for (const id of ['pause', 'slower', 'speed', 'faster', 'save']) {
+            (this.root.querySelector(`[data-id="${id}"]`) as HTMLElement).style.display = 'none';
+        }
+    }
+
     /** Refresh from the world, at most every REFRESH_MS. `now` is in ms. */
     update(world: World, now: number): void {
         if (now - this.lastRefresh < REFRESH_MS) return;
