@@ -79,6 +79,49 @@ You need Node.js 20 or newer on the server.
 5. **Play.** Open the site in two browsers, on two machines if you can. Host
    in one and join in the other.
 
+### Game and server in different places
+
+The game's files and the game server don't have to share a host. For example,
+the game could be on `https://example.com` and the server on
+`wss://play.example.com/ws`.
+
+1. **Tell the game where its server is.** Use either way:
+   - When building:
+
+     ```sh
+     VITE_GAME_SERVER=wss://play.example.com/ws npm run build
+     ```
+
+   - After building: edit the built `index.html` and fill in its meta tag:
+
+     ```html
+     <meta name="rxpop-server" content="wss://play.example.com/ws" />
+     ```
+
+     This wins over the build setting, so you can move the server without
+     rebuilding.
+
+   The address can be on any host and port. `https://...` and `http://...`
+   are turned into `wss://...` and `ws://...`. It can also be a path on the
+   game's own host, such as `/game-server`. Left empty, it is `ws` next to the
+   page, as above.
+
+2. **Serve the game server from its host.** Use the "host of its own" block at
+   the end of `deploy/nginx.conf`. A page served over https can only connect
+   to a `wss://` server, so that host needs a certificate too.
+
+3. **Allow only your game's site.** Otherwise any website could use your
+   server. Set the sites (origins) allowed to connect in
+   `deploy/rxpop.service`:
+
+   ```ini
+   Environment=ALLOWED_ORIGINS=https://example.com,https://www.example.com
+   ```
+
+   Pages from anywhere else are refused. Left unset, every page may connect.
+   That is fine when the game and server share a host, but not otherwise.
+   When the server starts, it logs which sites it accepts.
+
 ### Updating
 
 Rebuild and copy the files again, then run `sudo systemctl restart rxpop`.

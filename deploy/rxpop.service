@@ -14,6 +14,9 @@ WorkingDirectory=/opt/rxpop
 Environment=HOST=127.0.0.1
 Environment=PORT=8787
 Environment=NODE_ENV=production
+# When the game's page is on another site, list the sites allowed to connect
+# (comma-separated origins), so other websites can't use your server:
+#Environment=ALLOWED_ORIGINS=https://example.com,https://www.example.com
 ExecStart=/usr/bin/node dist-server/main.js
 Restart=on-failure
 RestartSec=2
