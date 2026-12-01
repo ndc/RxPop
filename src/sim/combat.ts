@@ -102,7 +102,10 @@ export function resolveWalkerFights(
                 if (tx < 0 || ty < 0 || tx >= mapSize || ty >= mapSize) continue;
                 for (const b of buckets.get(ty * mapSize + tx) ?? []) {
                     if (b === a || b.tribe === a.tribe || b.strength <= 0) continue;
-                    if (Math.hypot(a.x - b.x, a.y - b.y) >= FIGHT_DISTANCE) continue;
+                    // Squared distances: exact in every JavaScript engine (Math.hypot is not), so online players agree.
+                    const ddx = a.x - b.x;
+                    const ddy = a.y - b.y;
+                    if (ddx * ddx + ddy * ddy >= FIGHT_DISTANCE * FIGHT_DISTANCE) continue;
                     onFight?.(a, b);
                     fight(a, b);
                     if (a.strength <= 0) break;
