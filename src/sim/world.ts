@@ -1,6 +1,6 @@
 import { Heightmap, SeededRandom } from './heightmap';
 import type { WorldSnapshot } from './snapshot';
-import { ORDER_COST, Walker, isLandTile } from './walker';
+import { ORDER_COST, WALKER_FADE_TICKS, Walker, isLandTile } from './walker';
 import { Building, claimRadius } from './building';
 import { BuildingLevel, buildingLevel } from './flatness';
 import {
@@ -19,8 +19,7 @@ import {
 export const NEW_WALKER_SETTLE_DELAY = 30;
 /** Free tiles a new building needs between its claim and any other building's. */
 export const SETTLE_SPACING = 1;
-/** Ticks a walker can go without a home before losing one of its people (10 ticks = 1 s). */
-export const WALKER_FADE_TICKS = 150;
+export { WALKER_FADE_TICKS } from './walker';
 
 /**
  * Something worth showing that happened during the last tick. Positions are in

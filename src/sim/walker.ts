@@ -5,6 +5,9 @@ import type { WalkerSnapshot } from './snapshot';
 /** Mana a god pays to order one walker to a tile (see World.orderWalker). */
 export const ORDER_COST = 5;
 
+/** Ticks a walker can go without a home before losing one of its people (10 ticks = 1 s). */
+export const WALKER_FADE_TICKS = 150;
+
 /** Tiles per tick. At 10 ticks/s that is one tile per second. */
 export const WALK_SPEED = 0.1;
 /** Chance, on reaching a tile, of keeping the same heading if that's possible. */
@@ -110,6 +113,14 @@ export class Walker {
         w.goal = s.goal ? { ...s.goal } : null;
         w.ordered = w.goal !== null && s.ordered === true;
         return w;
+    }
+
+    /**
+     * Ticks until this walker loses one of its people (see World's
+     * removeLostWalkers). At strength 1 that is when it is gone.
+     */
+    get ticksToNextLoss(): number {
+        return WALKER_FADE_TICKS - (this.homelessTicks % WALKER_FADE_TICKS);
     }
 
     /** The tile the walker is currently standing on. */

@@ -60,14 +60,20 @@ export class InstancePool {
         this.count = 0;
     }
 
-    add(matrix: THREE.Matrix4): void {
+    /**
+     * Add one copy. `tint` multiplies the model's colours for this copy only;
+     * a pool that uses tints must pass one with every `add`.
+     */
+    add(matrix: THREE.Matrix4, tint?: THREE.Color): void {
         if (this.count === this.mesh.instanceMatrix.count) this.grow();
+        if (tint) this.mesh.setColorAt(this.count, tint);
         this.mesh.setMatrixAt(this.count++, matrix);
     }
 
     end(): void {
         this.mesh.count = this.count;
         this.mesh.instanceMatrix.needsUpdate = true;
+        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     }
 
     /** Frees the mesh and the geometry (the material may be shared, so it is left alone). */
@@ -81,6 +87,12 @@ export class InstancePool {
         const old = this.mesh;
         this.mesh = this.create(old.instanceMatrix.count * 2);
         (this.mesh.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
+        if (old.instanceColor) {
+            const capacity = this.mesh.instanceMatrix.count;
+            this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+            this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+            (this.mesh.instanceColor.array as Float32Array).set(old.instanceColor.array as Float32Array);
+        }
         this.parent.remove(old);
         old.dispose();
     }

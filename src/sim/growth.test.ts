@@ -163,6 +163,19 @@ describe('walkers without a home', () => {
         expect(world.walkers[0].strength).toBe(2);
     });
 
+    it('count down ticksToNextLoss to the moment they lose someone', () => {
+        const world = bumpyWorld();
+        const walker = new Walker(1, 5, 5, 2);
+        world.walkers.push(walker);
+        expect(walker.ticksToNextLoss).toBe(WALKER_FADE_TICKS);
+        for (let i = 0; i < WALKER_FADE_TICKS - 1; i++) world.step();
+        expect(walker.ticksToNextLoss).toBe(1);
+        expect(walker.strength).toBe(2);
+        world.step();
+        expect(walker.strength).toBe(1);
+        expect(walker.ticksToNextLoss).toBe(WALKER_FADE_TICKS);
+    });
+
     it('are gone once nobody is left', () => {
         const world = bumpyWorld();
         world.walkers.push(new Walker(1, 5, 5, 2));
