@@ -7,9 +7,9 @@ After=network.target
 
 [Service]
 Type=simple
-User=rxpop
-Group=rxpop
-WorkingDirectory=/opt/rxpop
+User=rxpop-server
+Group=rxpop-server
+WorkingDirectory=/var/www/rxpop-server
 # Only nginx talks to it, so it listens on this machine alone.
 Environment=HOST=127.0.0.1
 Environment=PORT=8787
@@ -17,7 +17,7 @@ Environment=NODE_ENV=production
 # When the game's page is on another site, list the sites allowed to connect
 # (comma-separated origins), so other websites can't use your server:
 #Environment=ALLOWED_ORIGINS=https://example.com,https://www.example.com
-ExecStart=/usr/bin/node dist-server/main.js
+ExecStart=/usr/bin/node main.js
 Restart=on-failure
 RestartSec=2
 
