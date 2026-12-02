@@ -24,6 +24,8 @@ export interface WalkerSnapshot {
     waitTicks: number;
     settleDelay: number;
     homelessTicks: number;
+    /** Ticks spent in the sea. Missing in older saves (0). */
+    drowningTicks?: number;
     goal: { tx: number; ty: number } | null;
     /** Whether `goal` is its god's order. Missing in older saves (not ordered). */
     ordered?: boolean;
