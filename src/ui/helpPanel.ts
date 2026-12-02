@@ -1,6 +1,6 @@
 import { POWER_COSTS } from '../sim/powers';
 import { MAX_MANA, STARTING_MANA } from '../sim/mana';
-import { WALKER_FADE_TICKS } from '../sim/walker';
+import { DROWN_LOSS_TICKS, WALKER_FADE_TICKS } from '../sim/walker';
 import type { Action } from '../input/keybindings';
 
 /** The label shown for an action's key, e.g. "E" or "Esc". */
@@ -64,6 +64,8 @@ export function helpHtml(key: KeyLabel): string {
             <li>Your people walk the island as <b>walkers</b>. When one finds <b>flat land</b>, it settles and builds.</li>
             <li>A <b>bigger walker carries more people</b>. Without a home, a walker loses one person every
                 ${WALKER_FADE_TICKS / 10} seconds and <b>pulses dark</b> just before; at one person, it is about to vanish.</li>
+            <li>Walkers caught by <b>rising water</b> splash about, losing one person every ${DROWN_LOSS_TICKS / 10} seconds,
+                so bigger walkers last longer. They wade out if land is next to them; otherwise <b>raise the land under them</b> to save the rest.</li>
             <li>The more flat land around a building, the bigger it grows, and bigger buildings hold more people.</li>
             <li><b>People living in buildings make mana</b> (walkers don't). You start with ${STARTING_MANA} and can hold ${MAX_MANA}.</li>
         </ul>

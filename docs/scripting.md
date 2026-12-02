@@ -39,6 +39,7 @@ also `god.off(event, handler)` and `god.once(event, handler)`.
 |---|---|---|
 | `tick` | `{ tick }` | Every tick (10 per second), after everything else. A good moment to decide and act. |
 | `fight` | `{ x, y }` | Enemy walkers fought (tile coordinates). |
+| `drown` | `{ x, y, tribe }` | A walker standing in the sea lost one of its people (one every 0.5 s). Raise the land under it to save the rest. |
 | `raid` | `{ tx, ty, result, attacker, defender }` | A walker attacked a building. `result` is `'captured'`, `'repelled'` or `'razed'`. |
 | `terraform` | `{ x, y, action, tribe }` | Someone raised or lowered corner `(x, y)`. |
 | `power` | `{ power, tx, ty, tribe }` | Someone cast a power, e.g. `'beacon'`. |
@@ -62,7 +63,7 @@ These return **copies**: changing them changes nothing in the game.
 | `god.policy` | How your people behave: `{ raidAfter, raidRange, releaseShare }` (see `setPolicy`). |
 | `god.myBuildings()` | `[{ id, tribe, tx, ty, level, population, capacity }]`. `level` is 1 hut, 2 house, 3 manor, 4 castle. |
 | `god.enemyBuildings()` | The same, for every other tribe. |
-| `god.myWalkers()` | `[{ id, tribe, x, y, tileX, tileY, strength, homelessTicks, seeking, ordered }]`. `ordered` is true while it carries out your order. |
+| `god.myWalkers()` | `[{ id, tribe, x, y, tileX, tileY, strength, homelessTicks, drowningTicks, seeking, ordered }]`. `ordered` is true while it carries out your order. `drowningTicks` is how long it has stood in the sea (0 on land). |
 | `god.heightAt(x, y)` | Height of corner `(x, y)`, or `-1` off the map. |
 | `god.buildingLevelAt(tx, ty)` | The biggest building the land allows on a tile (0 = none). |
 | `god.isSwamp(tx, ty)` | Whether a tile is swamp: walkers that enter it die, and nothing can be built there. |
