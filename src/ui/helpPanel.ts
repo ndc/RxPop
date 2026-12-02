@@ -1,5 +1,6 @@
 import { POWER_COSTS } from '../sim/powers';
 import { MAX_MANA, STARTING_MANA } from '../sim/mana';
+import { WALKER_FADE_TICKS } from '../sim/walker';
 import type { Action } from '../input/keybindings';
 
 /** The label shown for an action's key, e.g. "E" or "Esc". */
@@ -61,6 +62,8 @@ export function helpHtml(key: KeyLabel): string {
         <h3>How your tribe grows</h3>
         <ul>
             <li>Your people walk the island as <b>walkers</b>. When one finds <b>flat land</b>, it settles and builds.</li>
+            <li>A <b>bigger walker carries more people</b>. Without a home, a walker loses one person every
+                ${WALKER_FADE_TICKS / 10} seconds and <b>pulses dark</b> just before; at one person, it is about to vanish.</li>
             <li>The more flat land around a building, the bigger it grows, and bigger buildings hold more people.</li>
             <li><b>People living in buildings make mana</b> (walkers don't). You start with ${STARTING_MANA} and can hold ${MAX_MANA}.</li>
         </ul>
