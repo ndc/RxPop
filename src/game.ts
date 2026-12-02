@@ -525,10 +525,11 @@ export class Game {
         }, this.cursor);
     }
 
-    /** Sounds for what happened in a tick: fights, raids that matter to you, and rival powers. */
+    /** Sounds for what happened in a tick: fights, drownings, raids that matter to you, and rival powers. */
     private playSounds(events: readonly GameEvent[]): void {
         for (const e of events) {
             if (e.kind === 'fight') this.sfx.fight();
+            else if (e.kind === 'drown') this.sfx.drown();
             else if (e.kind === 'power') this.sfx.power(e.power);
             else if (e.kind === 'raid') {
                 if (e.defender === this.you) {

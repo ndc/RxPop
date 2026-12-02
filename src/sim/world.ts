@@ -29,6 +29,8 @@ export { WALKER_FADE_TICKS } from './walker';
  */
 export type GameEvent =
     | { kind: 'fight'; x: number; y: number }
+    /** A walker in the sea lost one of its people (see DROWN_LOSS_TICKS). */
+    | { kind: 'drown'; x: number; y: number; tribe: TribeId }
     | { kind: 'raid'; tx: number; ty: number; result: RaidResult; attacker: TribeId; defender: TribeId }
     | { kind: 'terraform'; x: number; y: number; action: TerraformAction; tribe: TribeId }
     | { kind: 'power'; power: PowerKind; tx: number; ty: number; tribe: TribeId }
@@ -594,7 +596,10 @@ export class World {
                 // In the sea it loses people fast, but its god may raise the
                 // land under it in time to save the rest.
                 walker.drowningTicks++;
-                if (walker.drowningTicks % DROWN_LOSS_TICKS === 0) walker.strength--;
+                if (walker.drowningTicks % DROWN_LOSS_TICKS === 0) {
+                    walker.strength--;
+                    this.events.push({ kind: 'drown', x: walker.x, y: walker.y, tribe: walker.tribe });
+                }
                 if (walker.strength > 0) this.walkers[kept++] = walker;
                 continue;
             }

@@ -4,6 +4,7 @@ import type { TribeId } from '../sim/tribe';
 import { surfaceHeight } from '../sim/surface';
 import { HEIGHT_SCALE } from './terrainMesh';
 import { InstancePool, buildModel, tribeColour } from './paint';
+import { SEA_SURFACE_Y } from './water';
 
 const SKIN_COLOUR = 0xf0c8a0;
 /** Figures are drawn larger than life (relative to a 1-unit tile) so they read at a distance. */
@@ -28,6 +29,21 @@ export function warningBrightness(ticksLeft: number): number {
     if (ticksLeft > WARN_TICKS) return 1;
     const wave = 0.5 - 0.5 * Math.cos((2 * Math.PI * ticksLeft) / PULSE_PERIOD);
     return 1 - PULSE_DEPTH * wave;
+}
+
+/** How deep (in model units, before scaling) a drowning walker sits: head and shoulders above water. */
+const DROWN_DEPTH = 0.2;
+/** How far (model units) a drowning walker bobs up and down. */
+const BOB_HEIGHT = 0.03;
+/** Bobbing speed, in radians per tick. */
+const BOB_SPEED = 1.1;
+
+/**
+ * Height (world units) of a drowning walker's feet: sunk below the sea
+ * surface, bobbing. `time` is in ticks; `id` keeps neighbours out of step.
+ */
+export function drowningHeight(scale: number, time: number, id: number): number {
+    return SEA_SURFACE_Y + scale * (BOB_HEIGHT * Math.sin(time * BOB_SPEED + id) - DROWN_DEPTH);
 }
 
 /** Drawn size of a walker with this strength: grows with log2(strength), up to a cap. */
@@ -79,11 +95,15 @@ export class WalkerView {
                 this.yaw.set(w.id, yaw);
             }
 
-            this.position.set(x - half, surfaceHeight(world.heightmap, x, y) * HEIGHT_SCALE, y - half);
+            const scale = figureScale(w.strength);
+            let height = surfaceHeight(world.heightmap, x, y) * HEIGHT_SCALE;
+            if (w.isDrowning) height = Math.max(height, drowningHeight(scale, world.tick + alpha, w.id));
+            this.position.set(x - half, height, y - half);
             this.rotation.setFromAxisAngle(WalkerView.UP, yaw);
-            this.scale.setScalar(figureScale(w.strength));
+            this.scale.setScalar(scale);
             this.matrix.compose(this.position, this.rotation, this.scale);
-            this.tint.setScalar(warningBrightness(w.ticksToNextLoss - alpha));
+            const ticksLeft = w.isDrowning ? w.ticksToNextDrownLoss : w.ticksToNextLoss;
+            this.tint.setScalar(warningBrightness(ticksLeft - alpha));
             this.pool(w.tribe).add(this.matrix, this.tint);
         }
 
