@@ -6,7 +6,7 @@ const MASTER_VOLUME = 0.35;
 
 /** Minimum gap (ms) between two plays of the same sound, so busy moments don't turn into noise. */
 const MIN_GAP_MS: Record<string, number> = {
-    shape: 40, denied: 150, fight: 140, beacon: 200, earthquake: 400, swamp: 300, flood: 800,
+    shape: 40, denied: 150, fight: 140, drown: 250, beacon: 200, earthquake: 400, swamp: 300, flood: 800,
     captured: 300, lost: 400, attacked: 600, victory: 0, defeat: 0,
 };
 
@@ -72,6 +72,14 @@ export class Sfx {
     /** Walkers fought. */
     fight(): void {
         this.play('fight', (t) => this.noiseBurst(t, 0.06, 1800, 0.18));
+    }
+
+    /** Someone was lost to the sea: a splash and a falling gulp. */
+    drown(): void {
+        this.play('drown', (t) => {
+            this.noiseBurst(t, 0.25, 2500, 0.15, 400);
+            this.tone(t, 500, 180, 0.12, 'sine', 0.12);
+        });
     }
 
     power(kind: PowerKind): void {

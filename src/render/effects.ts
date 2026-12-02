@@ -3,6 +3,7 @@ import type { GameEvent, World } from '../sim/world';
 import { surfaceHeight } from '../sim/surface';
 import { HEIGHT_SCALE } from './terrainMesh';
 import { tribeColour } from './paint';
+import { SEA_SURFACE_Y } from './water';
 import { PLAYER, type TribeId } from '../sim/tribe';
 
 const DUST = 0x9a8466;
@@ -66,6 +67,13 @@ export class EffectsView {
             case 'fight':
                 this.spawn(world, e.x, e.y, this.puff, 0xfff1b8, 0.12, 0.45, 0.45, 0.9, 0.35);
                 break;
+            case 'drown': {
+                // A splash at the sea surface: a ring of water and a little spray.
+                const lift = Math.max(0, SEA_SURFACE_Y - surfaceHeight(world.heightmap, e.x, e.y) * HEIGHT_SCALE) + 0.02;
+                this.spawn(world, e.x, e.y, this.ring, 0xd8eeff, 0.15, 0.7, 0.6, 0.9, lift);
+                this.spawn(world, e.x, e.y, this.puff, 0xffffff, 0.08, 0.25, 0.4, 0.8, lift + 0.1);
+                break;
+            }
             case 'terraform':
                 if (e.tribe === this.viewer) break;
                 // Corner coordinates: the corner sits exactly at (x, y).

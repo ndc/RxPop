@@ -179,6 +179,18 @@ describe('walkers and changing terrain', () => {
         for (const w of world.walkers) expect(isLandTile(world.heightmap, w.tileX, w.tileY)).toBe(true);
     });
 
+    it('reports a drown event for each person lost to the sea', () => {
+        const world = new World(bumpy(10, 2), 1);
+        world.walkers.push(new Walker(1, 4, 4, 2));
+        drownTile(world.heightmap, 4, 4);
+        let drowned = 0;
+        for (let i = 0; i < 3 * DROWN_LOSS_TICKS; i++) {
+            world.step();
+            drowned += world.events.filter((e) => e.kind === 'drown').length;
+        }
+        expect(drowned).toBe(2);
+    });
+
     it('keeps its drowning count through a save', () => {
         const world = new World(bumpy(10, 2), 1);
         world.walkers.push(new Walker(1, 4, 4, 5));
