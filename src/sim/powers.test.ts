@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Heightmap } from './heightmap';
-import { Walker } from './walker';
+import { DROWN_LOSS_TICKS, Walker } from './walker';
 import { World } from './world';
 import { STARTING_MANA } from './mana';
 import { BEACON_RADIUS, EARTHQUAKE_RADIUS, POWER_COSTS, SWAMP_RADIUS, pullToBeacons } from './powers';
@@ -310,6 +310,7 @@ describe('flood', () => {
         world.castPower(PLAYER, 'flood', 10, 10);
         world.step();
         expect(world.buildings).not.toContain(low);
+        for (let i = 0; i < 3 * DROWN_LOSS_TICKS; i++) world.step();
         expect(world.populationOf(RIVAL)).toBe(0); // the people drowned with it
         expect(world.buildings).toContain(high);
         expect(high.level).toBe(4); // still on flat land, one step lower
@@ -319,7 +320,7 @@ describe('flood', () => {
         const world = twoPlateaus();
         world.tribes[RIVAL].mana = 500;
         expect(world.castPower(RIVAL, 'flood', 5, 5).ok).toBe(true); // the rival floods its own low land
-        world.step();
+        for (let i = 0; i < 1 + 3 * DROWN_LOSS_TICKS; i++) world.step();
         expect(world.populationOf(RIVAL)).toBe(0);
     });
 });
