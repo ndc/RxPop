@@ -471,7 +471,7 @@ export class World {
         if (allowed === building.level) return true;
 
         if (allowed === BuildingLevel.None) {
-            // Everyone walks out (and drowns if the tile is now water).
+            // Everyone walks out (and starts drowning if the tile is now water).
             this.setClaim(building, 0);
             this.releaseWalker(building, building.population);
             return false;
@@ -502,10 +502,11 @@ export class World {
 
     /**
      * `people` leave the building as one walker starting on its tile. If that
-     * tile is water they drown, and nobody is added.
+     * tile is water they start drowning (see DROWN_LOSS_TICKS), and may wade
+     * out or be saved.
      */
     private releaseWalker(building: Building, people: number): void {
-        if (people <= 0 || !isLandTile(this.heightmap, building.tx, building.ty)) return;
+        if (people <= 0) return;
         const walker = new Walker(this.nextWalkerId++, building.tx, building.ty, people, building.tribe);
         walker.settleDelay = NEW_WALKER_SETTLE_DELAY;
         this.walkers.push(walker);

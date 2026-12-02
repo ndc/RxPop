@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Heightmap, generateIsland } from './heightmap';
 import { BuildingLevel } from './flatness';
 import { claimRadius } from './building';
-import { Walker } from './walker';
+import { DROWN_LOSS_TICKS, Walker } from './walker';
 import { World } from './world';
 
 /** Raise every corner in [x0..x1] × [y0..y1] once: flat tiles x0..x1-1 × y0..y1-1. */
@@ -132,13 +132,15 @@ describe('terrain changes under buildings', () => {
         expect([world.walkers[0].tileX, world.walkers[0].tileY]).toEqual([4, 4]);
     });
 
-    it('drowns everyone when the building\'s tile sinks into the sea', () => {
+    it('turns everyone out to drown when the building\'s tile sinks into the sea', () => {
         const world = worldWithWalkers(plateau(10, 4, 4, 5, 5), [4, 4]);
         world.step();
         world.buildings[0].population = 3;
-        world.heightmap.lower(4, 4);
+        world.heightmap.lower(4, 4); // the only land tile: nowhere to wade to
         world.step();
         expect(world.buildings).toHaveLength(0);
+        expect(world.walkers.map((w) => w.strength)).toEqual([3]); // out in the water, not gone yet
+        for (let i = 0; i < 3 * DROWN_LOSS_TICKS; i++) world.step();
         expect(world.walkers).toHaveLength(0);
         expect(world.population).toBe(0);
     });

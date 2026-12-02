@@ -226,7 +226,7 @@ describe('walkers and changing terrain', () => {
         expect(world.walkers).toHaveLength(1);
     });
 
-    it('survivors are on land, or drowning, while the terrain is reshaped', () => {
+    it('no walker on land is drowning while the terrain is reshaped', () => {
         const world = new World(generateIsland(32, 8), 8);
         world.spawnWalkers(30);
         const rand = mulberry32(80);
@@ -240,8 +240,8 @@ describe('walkers and changing terrain', () => {
             }
             world.step();
             for (const w of world.walkers) {
-                const onLand = isLandTile(world.heightmap, w.tileX, w.tileY);
-                expect(onLand !== w.isDrowning, `walker ${w.id} at tick ${tick}`).toBe(true);
+                // Off land is allowed: it drowns or wades out (see DROWN_LOSS_TICKS).
+                if (isLandTile(world.heightmap, w.tileX, w.tileY)) expect(w.isDrowning, `walker ${w.id} at tick ${tick}`).toBe(false);
             }
         }
     });
