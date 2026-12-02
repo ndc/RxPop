@@ -13,6 +13,23 @@ const SCALE_PER_DOUBLING = 0.25;
 /** Strongest walker drawn bigger than the rest; beyond this every walker is the same size. */
 const MAX_SCALED_STRENGTH = 32;
 
+/** A walker this close (in ticks) to losing one of its people pulses dark as a warning. */
+const WARN_TICKS = 30;
+/** Ticks per pulse (10 ticks = 1 s). */
+const PULSE_PERIOD = 5;
+/** How dark a pulse gets: 0 = no change, 1 = black. */
+const PULSE_DEPTH = 0.6;
+
+/**
+ * Brightness of a walker that loses someone in `ticksLeft` ticks (fractional,
+ * blended between ticks): 1 normally, pulsing down near the moment of loss.
+ */
+export function warningBrightness(ticksLeft: number): number {
+    if (ticksLeft > WARN_TICKS) return 1;
+    const wave = 0.5 - 0.5 * Math.cos((2 * Math.PI * ticksLeft) / PULSE_PERIOD);
+    return 1 - PULSE_DEPTH * wave;
+}
+
 /** Drawn size of a walker with this strength: grows with log2(strength), up to a cap. */
 export function figureScale(strength: number): number {
     const s = Math.min(Math.max(strength, 1), MAX_SCALED_STRENGTH);
@@ -43,6 +60,7 @@ export class WalkerView {
     private readonly position = new THREE.Vector3();
     private readonly rotation = new THREE.Quaternion();
     private readonly scale = new THREE.Vector3();
+    private readonly tint = new THREE.Color();
     private static readonly UP = new THREE.Vector3(0, 1, 0);
 
     update(world: World, alpha: number): void {
@@ -65,7 +83,8 @@ export class WalkerView {
             this.rotation.setFromAxisAngle(WalkerView.UP, yaw);
             this.scale.setScalar(figureScale(w.strength));
             this.matrix.compose(this.position, this.rotation, this.scale);
-            this.pool(w.tribe).add(this.matrix);
+            this.tint.setScalar(warningBrightness(w.ticksToNextLoss - alpha));
+            this.pool(w.tribe).add(this.matrix, this.tint);
         }
 
         for (const pool of this.pools.values()) pool.end();
