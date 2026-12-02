@@ -32,6 +32,8 @@ export interface WalkerInfo {
     tileY: number;
     strength: number;
     homelessTicks: number;
+    /** Ticks it has stood in the sea; 0 on land. It loses one person every DROWN_LOSS_TICKS. */
+    drowningTicks: number;
     seeking: { tx: number; ty: number } | null;
     /** Whether it is carrying out your order (see GodApi.order). */
     ordered: boolean;
@@ -65,6 +67,8 @@ export interface GodEvents {
     /** After everything else this tick: a good moment to decide and act. */
     tick: { tick: number };
     fight: { x: number; y: number };
+    /** A walker standing in the sea lost one of its people (tile coordinates). */
+    drown: { x: number; y: number; tribe: TribeId };
     raid: { tx: number; ty: number; result: RaidResult; attacker: TribeId; defender: TribeId };
     terraform: { x: number; y: number; action: 'raise' | 'lower'; tribe: TribeId };
     power: { power: PowerKind; tx: number; ty: number; tribe: TribeId };
@@ -297,6 +301,7 @@ export class GodApi {
         for (const e of snapshot) {
             switch (e.kind) {
                 case 'fight': this.emitter.emit('fight', { x: e.x, y: e.y }); break;
+                case 'drown': this.emitter.emit('drown', { x: e.x, y: e.y, tribe: e.tribe }); break;
                 case 'raid': this.emitter.emit('raid', { ...e }); break;
                 case 'terraform': this.emitter.emit('terraform', { x: e.x, y: e.y, action: e.action, tribe: e.tribe }); break;
                 case 'power': this.emitter.emit('power', { power: e.power, tx: e.tx, ty: e.ty, tribe: e.tribe }); break;
@@ -386,7 +391,7 @@ function walkerInfo(w: World['walkers'][number]): WalkerInfo {
     const seeking = w.seeking;
     return {
         id: w.id, tribe: w.tribe, x: w.x, y: w.y, tileX: w.tileX, tileY: w.tileY,
-        strength: w.strength, homelessTicks: w.homelessTicks,
+        strength: w.strength, homelessTicks: w.homelessTicks, drowningTicks: w.drowningTicks,
         seeking: seeking ? { tx: seeking.tx, ty: seeking.ty } : null,
         ordered: w.isOrdered,
     };

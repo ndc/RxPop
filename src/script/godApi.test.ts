@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fromEvent, filter, map, take, toArray } from 'rxjs';
 import { Heightmap } from '../sim/heightmap';
-import { ORDER_COST, Walker } from '../sim/walker';
+import { DROWN_LOSS_TICKS, ORDER_COST, Walker } from '../sim/walker';
 import { World } from '../sim/world';
 import { STARTING_MANA } from '../sim/mana';
 import { type Controller, PLAYER, RIVAL } from '../sim/tribe';
@@ -203,6 +203,21 @@ describe('GodApi in the world', () => {
         for (let i = 0; i < HOMELESS_NOTICE_TICKS + 20; i++) world.step();
         expect(homeless).toHaveBeenCalledTimes(1);
         expect(homeless.mock.calls[0][0]).toMatchObject({ id: 1, tribe: PLAYER });
+    });
+
+    it('hears `drown` for each person a walker loses to the sea, and sees it drowning', () => {
+        const world = bumpyWorld();
+        const walker = new Walker(1, 7, 7, 3, PLAYER);
+        world.walkers.push(walker);
+        // Sink tile (7,7) and all around it, so it can't wade out.
+        for (let y = 6; y <= 9; y++) for (let x = 6; x <= 9; x++) while (world.heightmap.lower(x, y));
+        const god = world.god(PLAYER);
+        const drown = vi.fn();
+        god.on('drown', drown);
+        for (let i = 0; i < DROWN_LOSS_TICKS; i++) world.step();
+        expect(drown).toHaveBeenCalledTimes(1);
+        expect(drown.mock.calls[0][0]).toEqual({ x: 7.5, y: 7.5, tribe: PLAYER });
+        expect(god.myWalkers()[0]).toMatchObject({ strength: 2, drowningTicks: DROWN_LOSS_TICKS });
     });
 
     it('hears the tick\'s events before `tick`', () => {
