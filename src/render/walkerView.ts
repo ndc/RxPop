@@ -8,6 +8,16 @@ import { InstancePool, buildModel, tribeColour } from './paint';
 const SKIN_COLOUR = 0xf0c8a0;
 /** Figures are drawn larger than life (relative to a 1-unit tile) so they read at a distance. */
 const FIGURE_SCALE = 1.7;
+/** Extra size per doubling of strength, so a strong walker stands out from a lone one. */
+const SCALE_PER_DOUBLING = 0.25;
+/** Strongest walker drawn bigger than the rest; beyond this every walker is the same size. */
+const MAX_SCALED_STRENGTH = 32;
+
+/** Drawn size of a walker with this strength: grows with log2(strength), up to a cap. */
+export function figureScale(strength: number): number {
+    const s = Math.min(Math.max(strength, 1), MAX_SCALED_STRENGTH);
+    return FIGURE_SCALE * (1 + SCALE_PER_DOUBLING * Math.log2(s));
+}
 
 /** Body (a cone in the tribe's colour) plus head, as one geometry with vertex colours. */
 function createFigureGeometry(tribe: TribeId): THREE.BufferGeometry {
@@ -32,7 +42,7 @@ export class WalkerView {
     private readonly matrix = new THREE.Matrix4();
     private readonly position = new THREE.Vector3();
     private readonly rotation = new THREE.Quaternion();
-    private readonly scale = new THREE.Vector3().setScalar(FIGURE_SCALE);
+    private readonly scale = new THREE.Vector3();
     private static readonly UP = new THREE.Vector3(0, 1, 0);
 
     update(world: World, alpha: number): void {
@@ -53,6 +63,7 @@ export class WalkerView {
 
             this.position.set(x - half, surfaceHeight(world.heightmap, x, y) * HEIGHT_SCALE, y - half);
             this.rotation.setFromAxisAngle(WalkerView.UP, yaw);
+            this.scale.setScalar(figureScale(w.strength));
             this.matrix.compose(this.position, this.rotation, this.scale);
             this.pool(w.tribe).add(this.matrix);
         }
