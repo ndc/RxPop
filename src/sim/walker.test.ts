@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Heightmap, generateIsland, mulberry32 } from './heightmap';
-import { Walker, isLandTile } from './walker';
+import { DROWN_LOSS_TICKS, Walker, isLandTile } from './walker';
 import { World } from './world';
 
 /** A flat square plateau of land at height 1, `inset` tiles in from each edge. */
@@ -27,6 +27,11 @@ function bumpy(size: number, inset: number): Heightmap {
 /** Lower a corner all the way to sea level. */
 function sink(map: Heightmap, x: number, y: number): void {
     while (map.lower(x, y));
+}
+
+/** Sink tile (tx, ty) and every tile around it, so a walker there can't wade out. */
+function drownTile(map: Heightmap, tx: number, ty: number): void {
+    for (const [x, y] of [[tx, ty], [tx + 1, ty], [tx, ty + 1], [tx + 1, ty + 1]]) sink(map, x, y);
 }
 
 describe('isLandTile', () => {
@@ -122,6 +127,9 @@ describe('walkers and changing terrain', () => {
         const world = new World(bumpy(10, 2), 1);
         world.walkers.push(new Walker(1, 4, 4));
         sink(world.heightmap, 4, 4); // one corner of tile (4,4) goes to sea level
+        for (let i = 0; i < DROWN_LOSS_TICKS - 1; i++) world.step();
+        expect(world.walkers).toHaveLength(1); // still struggling
+        expect(world.walkers[0].isDrowning).toBe(true);
         world.step();
         expect(world.walkers).toHaveLength(0);
     });
@@ -130,8 +138,54 @@ describe('walkers and changing terrain', () => {
         const world = new World(bumpy(12, 2), 1);
         world.walkers.push(new Walker(1, 3, 3), new Walker(2, 8, 8));
         sink(world.heightmap, 3, 3);
-        world.step();
+        for (let i = 0; i < DROWN_LOSS_TICKS; i++) world.step();
         expect(world.walkers.map((w) => w.id)).toEqual([2]);
+    });
+
+    it('loses one person every DROWN_LOSS_TICKS in the sea, so a stronger walker lasts longer', () => {
+        const world = new World(bumpy(12, 2), 1);
+        world.walkers.push(new Walker(1, 3, 3, 2), new Walker(2, 8, 8, 5));
+        drownTile(world.heightmap, 3, 3);
+        drownTile(world.heightmap, 8, 8);
+        for (let i = 0; i < DROWN_LOSS_TICKS; i++) world.step();
+        expect(world.walkers.map((w) => [w.id, w.strength])).toEqual([[1, 1], [2, 4]]);
+        for (let i = 0; i < DROWN_LOSS_TICKS; i++) world.step();
+        expect(world.walkers.map((w) => [w.id, w.strength])).toEqual([[2, 3]]);
+        for (let i = 0; i < 3 * DROWN_LOSS_TICKS; i++) world.step();
+        expect(world.walkers).toHaveLength(0);
+    });
+
+    it('saves the rest of a drowning walker when the land is raised in time', () => {
+        const world = new World(bumpy(10, 2), 1);
+        world.walkers.push(new Walker(1, 4, 4, 5));
+        drownTile(world.heightmap, 4, 4);
+        for (let i = 0; i < 2 * DROWN_LOSS_TICKS; i++) world.step();
+        expect(world.walkers[0].strength).toBe(3);
+
+        for (const [x, y] of [[4, 4], [5, 4], [4, 5], [5, 5]]) world.heightmap.raise(x, y);
+        expect(isLandTile(world.heightmap, 4, 4)).toBe(true);
+        // Saved: the raised tile is flat, so it may settle there at once.
+        for (let i = 0; i < 5 * DROWN_LOSS_TICKS; i++) world.step();
+        expect(world.population).toBe(3); // the lost stay lost
+        expect(world.walkers.some((w) => w.isDrowning)).toBe(false);
+    });
+
+    it('wades out onto land next to it, losing people only while in the sea', () => {
+        const world = new World(bumpy(10, 2), 1);
+        world.walkers.push(new Walker(1, 4, 4, 5));
+        sink(world.heightmap, 4, 4); // only tile (4,4)'s corner: some neighbours stay land
+        for (let i = 0; i < 100; i++) world.step();
+        expect(world.population).toBe(4);
+        for (const w of world.walkers) expect(isLandTile(world.heightmap, w.tileX, w.tileY)).toBe(true);
+    });
+
+    it('keeps its drowning count through a save', () => {
+        const world = new World(bumpy(10, 2), 1);
+        world.walkers.push(new Walker(1, 4, 4, 5));
+        sink(world.heightmap, 4, 4);
+        for (let i = 0; i < 3; i++) world.step();
+        const restored = World.fromSnapshot(JSON.parse(JSON.stringify(world.snapshot())));
+        expect(restored.walkers[0].drowningTicks).toBe(3);
     });
 
     it('turns back when the tile ahead becomes water', () => {
@@ -172,7 +226,7 @@ describe('walkers and changing terrain', () => {
         expect(world.walkers).toHaveLength(1);
     });
 
-    it('survivors are always on land while the terrain is reshaped', () => {
+    it('survivors are on land, or drowning, while the terrain is reshaped', () => {
         const world = new World(generateIsland(32, 8), 8);
         world.spawnWalkers(30);
         const rand = mulberry32(80);
@@ -186,7 +240,8 @@ describe('walkers and changing terrain', () => {
             }
             world.step();
             for (const w of world.walkers) {
-                expect(isLandTile(world.heightmap, w.tileX, w.tileY), `walker ${w.id} at tick ${tick}`).toBe(true);
+                const onLand = isLandTile(world.heightmap, w.tileX, w.tileY);
+                expect(onLand !== w.isDrowning, `walker ${w.id} at tick ${tick}`).toBe(true);
             }
         }
     });

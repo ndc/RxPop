@@ -8,6 +8,13 @@ export const ORDER_COST = 5;
 /** Ticks a walker can go without a home before losing one of its people (10 ticks = 1 s). */
 export const WALKER_FADE_TICKS = 150;
 
+/**
+ * Ticks a walker can stand in the sea before losing one of its people. Much
+ * faster than WALKER_FADE_TICKS, but a strong walker holds out long enough for
+ * its god to raise the land under it.
+ */
+export const DROWN_LOSS_TICKS = 5;
+
 /** Tiles per tick. At 10 ticks/s that is one tile per second. */
 export const WALK_SPEED = 0.1;
 /** Chance, on reaching a tile, of keeping the same heading if that's possible. */
@@ -66,6 +73,8 @@ export class Walker {
     settleDelay = 0;
     /** Ticks spent walking without a home; see WALKER_FADE_TICKS. */
     homelessTicks = 0;
+    /** Ticks spent standing in the sea; 0 on land. See DROWN_LOSS_TICKS. */
+    drowningTicks = 0;
     /** Tile it is heading for (see `seek`), or null while it wanders. */
     private goal: { tx: number; ty: number } | null = null;
     /** Whether `goal` is its god's order (see `order`), which raids and beacons leave alone. */
@@ -93,6 +102,7 @@ export class Walker {
             targetTx: this.targetTx, targetTy: this.targetTy,
             headingX: this.headingX, headingY: this.headingY, waitTicks: this.waitTicks,
             settleDelay: this.settleDelay, homelessTicks: this.homelessTicks,
+            drowningTicks: this.drowningTicks,
             goal: this.goal ? { ...this.goal } : null,
             ordered: this.ordered,
         };
@@ -110,6 +120,7 @@ export class Walker {
         w.waitTicks = s.waitTicks;
         w.settleDelay = s.settleDelay;
         w.homelessTicks = s.homelessTicks;
+        w.drowningTicks = s.drowningTicks ?? 0;
         w.goal = s.goal ? { ...s.goal } : null;
         w.ordered = w.goal !== null && s.ordered === true;
         return w;
@@ -121,6 +132,16 @@ export class Walker {
      */
     get ticksToNextLoss(): number {
         return WALKER_FADE_TICKS - (this.homelessTicks % WALKER_FADE_TICKS);
+    }
+
+    /** Whether this walker is in the sea, losing people (see DROWN_LOSS_TICKS). */
+    get isDrowning(): boolean {
+        return this.drowningTicks > 0;
+    }
+
+    /** Ticks until this drowning walker loses one of its people. */
+    get ticksToNextDrownLoss(): number {
+        return DROWN_LOSS_TICKS - (this.drowningTicks % DROWN_LOSS_TICKS);
     }
 
     /** The tile the walker is currently standing on. */

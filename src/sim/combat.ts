@@ -87,6 +87,7 @@ export function resolveWalkerFights(
 ): Walker[] {
     const buckets = new Map<number, Walker[]>();
     for (const w of walkers) {
+        if (w.isDrowning) continue; // too busy keeping afloat to fight
         const key = w.tileY * mapSize + w.tileX;
         const list = buckets.get(key);
         if (list) list.push(w);
@@ -94,7 +95,7 @@ export function resolveWalkerFights(
     }
 
     for (const a of walkers) {
-        if (a.strength <= 0) continue;
+        if (a.strength <= 0 || a.isDrowning) continue;
         for (let dy = -1; dy <= 1 && a.strength > 0; dy++) {
             for (let dx = -1; dx <= 1 && a.strength > 0; dx++) {
                 const tx = a.tileX + dx;

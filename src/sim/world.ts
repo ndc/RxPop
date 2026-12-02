@@ -1,6 +1,6 @@
 import { Heightmap, SeededRandom } from './heightmap';
 import type { WorldSnapshot } from './snapshot';
-import { ORDER_COST, WALKER_FADE_TICKS, Walker, isLandTile } from './walker';
+import { DROWN_LOSS_TICKS, ORDER_COST, WALKER_FADE_TICKS, Walker, isLandTile } from './walker';
 import { Building, claimRadius } from './building';
 import { BuildingLevel, buildingLevel } from './flatness';
 import {
@@ -585,11 +585,19 @@ export class World {
         return [m.get(tx, ty), m.get(tx + 1, ty), m.get(tx, ty + 1), m.get(tx + 1, ty + 1)];
     }
 
-    /** Remove walkers that drowned or faded away (see WALKER_FADE_TICKS). */
+    /** Remove walkers that drowned or faded away (see DROWN_LOSS_TICKS and WALKER_FADE_TICKS). */
     private removeLostWalkers(): void {
         let kept = 0;
         for (const walker of this.walkers) {
-            if (!isLandTile(this.heightmap, walker.tileX, walker.tileY)) continue; // drowned
+            if (!isLandTile(this.heightmap, walker.tileX, walker.tileY)) {
+                // In the sea it loses people fast, but its god may raise the
+                // land under it in time to save the rest.
+                walker.drowningTicks++;
+                if (walker.drowningTicks % DROWN_LOSS_TICKS === 0) walker.strength--;
+                if (walker.strength > 0) this.walkers[kept++] = walker;
+                continue;
+            }
+            walker.drowningTicks = 0;
             if (this.isSwamp(walker.tileX, walker.tileY)) continue; // sank into a swamp
             // Life on the road is hard: a walker loses one person every
             // WALKER_FADE_TICKS without a home, and is gone when none are left.
@@ -609,6 +617,10 @@ export class World {
     private settleWalkers(): void {
         let kept = 0;
         for (const walker of this.walkers) {
+            if (walker.isDrowning) { // no settling in the sea
+                this.walkers[kept++] = walker;
+                continue;
+            }
             if (walker.settleDelay > 0) {
                 walker.settleDelay--;
                 this.walkers[kept++] = walker;
