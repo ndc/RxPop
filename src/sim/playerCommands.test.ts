@@ -58,6 +58,16 @@ describe('World.queueCommand', () => {
         expect(w.appliedCommands.map((a) => [a.ok, a.reason])).toEqual([[false, 'mana'], [false, 'target'], [false, 'target']]);
     });
 
+    it('takes a beacon down for free, refusing when there is none', () => {
+        const w = world();
+        w.castPower(PLAYER, 'beacon', 8, 8);
+        w.queueCommand(PLAYER, { kind: 'removeBeacon' });
+        w.queueCommand(PLAYER, { kind: 'removeBeacon' });
+        w.step();
+        expect(w.tribes[PLAYER].beacon).toBeNull();
+        expect(w.appliedCommands.map((a) => [a.ok, a.cost, a.reason])).toEqual([[true, 0, undefined], [false, 0, 'target']]);
+    });
+
     it('refuses an unknown tribe', () => {
         expect(() => world().queueCommand(5, { kind: 'raise', x: 1, y: 1 })).toThrow(RangeError);
     });
@@ -68,6 +78,7 @@ describe('parseCommand', () => {
         expect(parseCommand({ kind: 'raise', x: 1, y: 2, extra: true })).toEqual({ kind: 'raise', x: 1, y: 2 });
         expect(parseCommand({ kind: 'cast', power: 'swamp', tx: 3, ty: 4 })).toEqual({ kind: 'cast', power: 'swamp', tx: 3, ty: 4 });
         expect(parseCommand({ kind: 'command', name: 'go', tx: 0, ty: 0 })).toEqual({ kind: 'command', name: 'go', tx: 0, ty: 0 });
+        expect(parseCommand({ kind: 'removeBeacon', tx: 1 })).toEqual({ kind: 'removeBeacon' });
     });
 
     it('rejects anything malformed', () => {
