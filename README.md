@@ -68,7 +68,7 @@ without casting. Powers you can't afford are dimmed.
 
 | Key | Power | Mana | What it does |
 |---|---|---|---|
-| 2 | Beacon | 20 | Your walkers gather around it. Use it to lead your people to good land, or to the rival. |
+| 2 | Beacon | 20 | Your walkers gather around it. Use it to lead your people to good land, or to the rival. Cast it on your own flag to take it down for free, and your people wander again. |
 | 3 | Earthquake | 120 | Shakes the ground near the target. Flat land breaks up, so buildings there shrink or collapse. |
 | 4 | Swamp | 80 | Turns open land around the target into swamp. Walkers that step in sink, and nothing can be built there. Reshaping the land drains it. |
 | 5 | Flood | 400 | Lowers the whole island by one step. Low-lying land, and whoever lives on it, goes under. |

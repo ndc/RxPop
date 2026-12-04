@@ -79,7 +79,7 @@ export function helpHtml(key: KeyLabel): string {
         <p>Pick a power, then left-click where to cast it. Each pick casts once; right-click puts it away.</p>
         <table class="help-table">
             <tr><th>Key</th><th>Power</th><th>Mana</th><th></th></tr>
-            ${power('toolBeacon', 'Beacon', POWER_COSTS.beacon, 'Your walkers gather around it.')}
+            ${power('toolBeacon', 'Beacon', POWER_COSTS.beacon, 'Your walkers gather around it. Cast it on your flag to take it down (free).')}
             ${power('toolEarthquake', 'Earthquake', POWER_COSTS.earthquake, 'Breaks up flat land; buildings there shrink or collapse.')}
             ${power('toolSwamp', 'Swamp', POWER_COSTS.swamp, 'Open land nearby turns to swamp: walkers sink, nothing is built.')}
             ${power('toolFlood', 'Flood', POWER_COSTS.flood, 'Lowers the whole island one step. Low land goes under.')}
