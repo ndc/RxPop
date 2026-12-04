@@ -395,7 +395,8 @@ export class Game {
     /**
      * A click (press and release without moving) shapes the land: left raises,
      * right lowers. With a power selected, left click casts it and right click
-     * puts it away. A drag goes to the camera instead.
+     * puts it away; with the beacon, left clicking your own flag takes it down.
+     * A drag goes to the camera instead.
      */
     private onPointerUp(e: PointerEvent): void {
         const start = this.press;
@@ -418,6 +419,13 @@ export class Game {
             }
             const tile = e.button === 0 ? this.picker.pickTile(e.clientX, e.clientY) : null;
             if (!tile) return;
+            // The beacon tool on your own flag takes it down, free, even with no mana.
+            const beacon = world.tribes[this.you].beacon;
+            if (tool === 'beacon' && beacon && beacon.tx === tile.x && beacon.ty === tile.y) {
+                this.submit({ kind: 'removeBeacon' });
+                this.selectTool('shape');
+                return;
+            }
             // Refuse a cast you can't afford now, keeping the power selected so you can try again.
             if (world.tribes[this.you].mana < POWER_COSTS[tool]) {
                 this.hud.flashNotEnoughMana();
@@ -493,6 +501,7 @@ export class Game {
             if (a.tribe !== this.you) continue;
             const kind = a.command.kind;
             if ((kind === 'raise' || kind === 'lower') && a.ok && a.cost > 0) this.sfx.shape(kind === 'raise');
+            if (kind === 'removeBeacon' && a.ok) this.sfx.shape(false);
             if (!a.ok && a.reason === 'mana') {
                 this.hud.flashNotEnoughMana();
                 this.sfx.denied();
