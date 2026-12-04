@@ -405,6 +405,24 @@ export class World {
     }
 
     /**
+     * Take down `tribe`'s beacon. Free of charge. Its walkers heading for the
+     * beacon go back to wandering; ordered walkers and raiders carry on.
+     * Refused if the tribe has no beacon.
+     */
+    removeBeacon(tribe: TribeId): CastResult {
+        const state = this.tribes[tribe];
+        if (!state) throw new RangeError(`no tribe ${tribe}`);
+        const beacon = state.beacon;
+        if (!beacon) return { ok: false, cost: 0, reason: 'target' };
+        for (const w of this.walkers) {
+            const goal = w.seeking;
+            if (w.tribe === tribe && !w.isOrdered && goal && goal.tx === beacon.tx && goal.ty === beacon.ty) w.stopSeeking();
+        }
+        state.beacon = null;
+        return { ok: true, cost: 0 };
+    }
+
+    /**
      * Whether the game is still on. A tribe is out once it has no people left
      * (no walkers, no buildings); the game is over when at most one tribe
      * remains. `winner` is null if the last tribes died together. A world with

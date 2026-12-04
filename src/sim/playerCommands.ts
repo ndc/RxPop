@@ -4,7 +4,7 @@ import { POWER_COSTS, type PowerKind } from './powers';
 
 /**
  * Something a human god asked for with a click or key: shape a corner, cast a
- * power, or send their own script a command. Clicks don't change the world
+ * power, take their beacon down, or send their own script a command. Clicks don't change the world
  * directly; they are queued (World.queueCommand) and applied at the start of
  * the next tick, in the order queued. So a game is its seed plus, for each
  * tick, the commands applied in it, and an online game can send just those.
@@ -12,6 +12,7 @@ import { POWER_COSTS, type PowerKind } from './powers';
 export type PlayerCommand =
     | { kind: 'raise' | 'lower'; x: number; y: number }
     | { kind: 'cast'; power: PowerKind; tx: number; ty: number }
+    | { kind: 'removeBeacon' }
     | { kind: 'command'; name: string; tx: number; ty: number };
 
 /** A command and the tribe whose god gave it. */
@@ -42,6 +43,8 @@ export function applyCommand(world: World, tribe: TribeId, command: PlayerComman
             const result = world.castPower(tribe, command.power, command.tx, command.ty);
             return { tribe, command, ...result };
         }
+        case 'removeBeacon':
+            return { tribe, command, ...world.removeBeacon(tribe) };
         case 'command': {
             const ok = world.issueCommand(tribe, command.name, command.tx, command.ty);
             return { tribe, command, ok, cost: 0, ...(!ok && { reason: 'target' as const }) };
@@ -66,6 +69,8 @@ export function parseCommand(value: unknown): PlayerCommand | null {
             if (typeof o.power !== 'string' || !Object.hasOwn(POWER_COSTS, o.power)) return null;
             if (!Number.isInteger(o.tx) || !Number.isInteger(o.ty)) return null;
             return { kind: 'cast', power: o.power as PowerKind, tx: o.tx as number, ty: o.ty as number };
+        case 'removeBeacon':
+            return { kind: 'removeBeacon' };
         case 'command':
             if (typeof o.name !== 'string' || !Number.isInteger(o.tx) || !Number.isInteger(o.ty)) return null;
             return { kind: 'command', name: o.name, tx: o.tx as number, ty: o.ty as number };

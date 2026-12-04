@@ -84,6 +84,56 @@ describe('beacon', () => {
     });
 });
 
+describe('removeBeacon', () => {
+    it('takes the beacon down for free', () => {
+        const world = bumpyWorld();
+        world.castPower(PLAYER, 'beacon', 5, 5);
+        const mana = world.mana;
+        expect(world.removeBeacon(PLAYER)).toEqual({ ok: true, cost: 0 });
+        expect(world.tribes[PLAYER].beacon).toBeNull();
+        expect(world.mana).toBe(mana);
+    });
+
+    it('works with no mana, and is refused when there is no beacon', () => {
+        const world = bumpyWorld();
+        expect(world.removeBeacon(PLAYER)).toEqual({ ok: false, cost: 0, reason: 'target' });
+        world.castPower(PLAYER, 'beacon', 5, 5);
+        world.mana = 0;
+        expect(world.removeBeacon(PLAYER).ok).toBe(true);
+    });
+
+    it('lets walkers heading for it wander again, but not ordered walkers or raiders', () => {
+        const world = bumpyWorld();
+        world.castPower(PLAYER, 'beacon', 3, 3);
+        const called = new Walker(1, 15, 15, 50, PLAYER);
+        const ordered = new Walker(2, 15, 15, 50, PLAYER);
+        const raider = new Walker(3, 15, 15, 50, PLAYER);
+        const rival = new Walker(4, 15, 15, 50, RIVAL);
+        pullToBeacons([called], world.tribes);
+        ordered.order(3, 3);
+        raider.seek(18, 18);
+        rival.seek(3, 3);
+        world.walkers.push(called, ordered, raider, rival);
+        world.removeBeacon(PLAYER);
+        expect(called.seeking).toBeNull();
+        expect(ordered.seeking).toEqual({ tx: 3, ty: 3 });
+        expect(raider.seeking).toEqual({ tx: 18, ty: 18 });
+        expect(rival.seeking).toEqual({ tx: 3, ty: 3 });
+    });
+
+    it('leaves other tribes\' beacons alone', () => {
+        const world = bumpyWorld();
+        world.castPower(RIVAL, 'beacon', 9, 9);
+        world.castPower(PLAYER, 'beacon', 5, 5);
+        world.removeBeacon(PLAYER);
+        expect(world.tribes[RIVAL].beacon).toEqual({ tx: 9, ty: 9 });
+    });
+
+    it('rejects an unknown tribe', () => {
+        expect(() => bumpyWorld().removeBeacon(5)).toThrow(RangeError);
+    });
+});
+
 describe('events', () => {
     it('a cast power is recorded with its caster', () => {
         const world = bumpyWorld();
