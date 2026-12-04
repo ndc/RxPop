@@ -60,6 +60,7 @@ These return **copies**: changing them changes nothing in the game.
 | `god.mana` | Your mana (fractional). |
 | `god.tick` | The current tick. |
 | `god.mapSize` | Tiles along each side; corners go from `0` to `mapSize`. |
+| `god.beacon` | Your beacon's tile `{ tx, ty }`, or `null` while you have none. |
 | `god.policy` | How your people behave: `{ raidAfter, raidRange, releaseShare }` (see `setPolicy`). |
 | `god.myBuildings()` | `[{ id, tribe, tx, ty, level, population, capacity }]`. `level` is 1 hut, 2 house, 3 manor, 4 castle. |
 | `god.enemyBuildings()` | The same, for every other tribe. |
@@ -83,11 +84,12 @@ when the action was refused.
 | `god.levelTowards(x, y, h)` | Raise or lower corner `(x, y)` one step towards height `h`. |
 | `god.cast(power, tx, ty)` | Cast a power on a tile: `'beacon'` (20 mana), `'earthquake'` (120), `'swamp'` (80), `'flood'` (400, the whole island). |
 | `god.order(walker, tx, ty)` | Send one of your walkers (from `myWalkers()`, or its id) to land tile `(tx, ty)`, for 5 mana. It walks there without settling on the way, and raids and your beacon leave it alone. Once there it carries on as usual: it may settle, or attack if the tile is an enemy's. |
+| `god.removeBeacon()` | Take your beacon down (no mana). Walkers heading for it wander again. Refused with `'target'` when you have none. |
 | `god.dismiss(walker)` | Free a walker from its order (no mana). |
 | `god.setPolicy(changes)` | Change how your people behave (no mana). Give any of: `raidAfter`, the ticks a walker looks for a home before it raids (10–600, default 50); `raidRange`, how many tiles raiders look for enemy buildings (0–32, default 12); `releaseShare`, the share of a full building's people who move out (0.25–0.75, default 0.5). Values outside the limits are clamped. |
 | `god.log(...parts)` | Write a line to the panel's log, tagged with the tick. |
 
-**Limit:** at most **3 actions per tick** (orders, dismissals and policy changes count). Extra calls are refused with
+**Limit:** at most **3 actions per tick** (orders, dismissals, beacon removals and policy changes count). Extra calls are refused with
 `reason: 'budget'`.
 
 ## Rules that keep games fair and replayable

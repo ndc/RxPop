@@ -13,11 +13,11 @@ import type { GodApi } from './godApi';
  */
 export type GodFacade = Readonly<Pick<GodApi,
     | 'on' | 'off' | 'once'
-    | 'tribe' | 'mana' | 'tick' | 'mapSize' | 'policy'
+    | 'tribe' | 'mana' | 'tick' | 'mapSize' | 'beacon' | 'policy'
     | 'myBuildings' | 'enemyBuildings' | 'myWalkers'
     | 'heightAt' | 'isSwamp' | 'buildingLevelAt'
     | 'levellingCandidates' | 'settlingCandidates'
-    | 'raise' | 'lower' | 'levelTowards' | 'cast' | 'order' | 'dismiss' | 'setPolicy'
+    | 'raise' | 'lower' | 'levelTowards' | 'cast' | 'removeBeacon' | 'order' | 'dismiss' | 'setPolicy'
     | 'random' | 'log'
 >>;
 
@@ -31,6 +31,7 @@ export function createGodFacade(api: GodApi): GodFacade {
         get mana() { return api.mana; },
         get tick() { return api.tick; },
         get mapSize() { return api.mapSize; },
+        get beacon() { return api.beacon; },
         get policy() { return api.policy; },
 
         myBuildings: () => api.myBuildings(),
@@ -46,6 +47,7 @@ export function createGodFacade(api: GodApi): GodFacade {
         lower: (x, y) => api.lower(x, y),
         levelTowards: (x, y, h) => api.levelTowards(x, y, h),
         cast: (power, tx, ty) => api.cast(power, tx, ty),
+        removeBeacon: () => api.removeBeacon(),
         order: (walker, tx, ty) => api.order(walker, tx, ty),
         dismiss: (walker) => api.dismiss(walker),
         setPolicy: (changes) => api.setPolicy(changes),
