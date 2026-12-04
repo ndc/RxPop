@@ -58,6 +58,7 @@ export type GodOp =
     | { kind: 'cast'; power: PowerKind; tx: number; ty: number; ok: boolean }
     | { kind: 'order'; walker: number; tx: number; ty: number; ok: boolean }
     | { kind: 'dismiss'; walker: number; ok: boolean }
+    | { kind: 'removeBeacon'; ok: boolean }
     | { kind: 'policy'; changes: Partial<TribePolicy>; ok: boolean }
     | { kind: 'random'; count: number }
     | { kind: 'log'; line: string };
@@ -158,6 +159,12 @@ export class GodApi {
         return this.world.heightmap.size;
     }
 
+    /** Your beacon's tile (a copy), or null while you have none. */
+    get beacon(): { tx: number; ty: number } | null {
+        const beacon = this.world.tribes[this.tribe].beacon;
+        return beacon ? { ...beacon } : null;
+    }
+
     /** How your people behave (a copy; see `setPolicy`). */
     get policy(): TribePolicy {
         return { ...this.world.tribes[this.tribe].policy };
@@ -240,6 +247,16 @@ export class GodApi {
         const id = walkerId(walker);
         const result = this.act(() => this.world.dismissWalker(this.tribe, id));
         this.recordAction(result, { kind: 'dismiss', walker: id, ok: result.ok });
+        return result;
+    }
+
+    /**
+     * Take your beacon down; walkers heading for it wander again. Free of
+     * mana, but it is an action. Refused (`'target'`) if you have no beacon.
+     */
+    removeBeacon(): ActionResult {
+        const result = this.act(() => this.world.removeBeacon(this.tribe));
+        this.recordAction(result, { kind: 'removeBeacon', ok: result.ok });
         return result;
     }
 

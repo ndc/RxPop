@@ -129,6 +129,10 @@ export function replayOps(api: GodApi, ops: unknown): boolean {
                 if (api.dismiss(o.walker as number).ok !== o.ok) inStep = false;
                 break;
             }
+            case 'removeBeacon': {
+                if (api.removeBeacon().ok !== o.ok) inStep = false;
+                break;
+            }
             case 'policy': {
                 if (typeof o.changes !== 'object' || o.changes === null) break;
                 if (api.setPolicy(policySettings(o.changes)).ok !== o.ok) inStep = false;

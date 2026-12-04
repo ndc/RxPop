@@ -259,6 +259,24 @@ describe('event delivery', () => {
     });
 });
 
+describe('GodApi beacon', () => {
+    it('shows your beacon and takes it down for free, as an action', () => {
+        const world = bumpyWorld();
+        const god = world.god(PLAYER);
+        god.beginTick();
+        expect(god.beacon).toBeNull();
+        expect(god.removeBeacon()).toEqual({ ok: false, cost: 0, reason: 'target' });
+        god.cast('beacon', 5, 6);
+        const shown = god.beacon!;
+        expect(shown).toEqual({ tx: 5, ty: 6 });
+        shown.tx = 9; // a copy
+        expect(world.tribes[PLAYER].beacon).toEqual({ tx: 5, ty: 6 });
+        expect(god.removeBeacon()).toEqual({ ok: true, cost: 0 });
+        expect(god.beacon).toBeNull();
+        expect(god.removeBeacon()).toMatchObject({ ok: false, reason: 'budget' }); // a fourth action this tick
+    });
+});
+
 describe('GodApi orders', () => {
     it('orders your own walkers to a tile, charging ORDER_COST, and shows it in myWalkers', () => {
         const world = bumpyWorld();

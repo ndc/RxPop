@@ -159,6 +159,17 @@ describe('replayOps', () => {
         expect(w.walkers[0].isOrdered).toBe(false);
     });
 
+    it('replays beacon removals', () => {
+        const w = world();
+        for (let y = 1; y <= 15; y++) for (let x = 1; x <= 15; x++) w.heightmap.raise(x, y);
+        const api = w.god(RIVAL);
+        api.beginTick();
+        api.cast('beacon', 5, 5);
+        expect(replayOps(api, [{ kind: 'removeBeacon', ok: true }])).toBe(true);
+        expect(w.tribes[RIVAL].beacon).toBeNull();
+        expect(replayOps(api, [{ kind: 'removeBeacon', ok: true }])).toBe(false); // none left: out of step
+    });
+
     it('cannot exceed the action budget or spend mana the tribe does not have', () => {
         const w = world();
         w.tribes[RIVAL].mana = 1000;
